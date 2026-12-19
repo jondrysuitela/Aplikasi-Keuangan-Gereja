@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/lib/utils';
-import { Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight, Trash, Download, Upload, CalendarDays, Lock, Printer, Paperclip, Eye, FolderOpen } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight, Trash, Download, Upload, CalendarDays, Lock, Printer, Paperclip, Eye, FolderOpen, ArrowRightLeft } from 'lucide-react';
 import type { KodeAnggaranItem, DoorscrieftRowInput, TransactionAttachment } from '@/types';
 import { toast } from 'sonner';
 import { createAutoBackup } from '@/lib/projectSnapshot';
@@ -303,6 +303,10 @@ export function DoorscrieftInputPage() {
   // Backward-compatible alias for pending new lembar state used by close/reset logic.
   const pendingNewLembarIdRef = useRef<string | null>(null);
   const defaultedYearRef = useRef<number | null>(null);
+  // Mode "Pindah Lembar": pilihan baris hanya berlaku untuk lembar tempat baris dicentang.
+  const [isMoveMode, setIsMoveMode] = useState(false);
+  const [moveSelection, setMoveSelection] = useState<{ lembarId: string; ids: string[] }>({ lembarId: '', ids: [] });
+  const [moveTargetId, setMoveTargetId] = useState('');
 
   // All rows filtered by tahunAktif. Keep store/import order so imported Excel
   // worksheet blocks stay aligned with the original Doorscrieft lembar order.
@@ -391,6 +395,13 @@ export function DoorscrieftInputPage() {
       );
     });
   }, [dateGroups, activeLembar, debouncedSearch]);
+
+  // Hanya baris yang sedang tampil di lembar aktif yang bisa ikut dipindahkan.
+  const selectedMoveIds = useMemo(() => {
+    if (!isMoveMode || moveSelection.lembarId !== activeLembarId) return new Set<string>();
+    const picked = new Set(moveSelection.ids);
+    return new Set(filteredRows.filter((r) => picked.has(r.id)).map((r) => r.id));
+  }, [isMoveMode, moveSelection, activeLembarId, filteredRows]);
 
   // Per-lembar totals: first lembar starts from zero, subsequent lembar continues
   // from previous lembar total. No automatic previous-year balance.
@@ -1374,6 +1385,81 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     toast.success('Semua data Doorscrieft dihapus.');
   };
 
+  const resetMoveMode = () => {
+    setIsMoveMode(false);
+    setMoveSelection({ lembarId: '', ids: [] });
+    setMoveTargetId('');
+  };
+
+  const toggleMoveRow = (id: string) => {
+    const next = new Set(selectedMoveIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setMoveSelection({ lembarId: activeLembarId, ids: [...next] });
+  };
+
+  const toggleMoveAllRows = () => {
+    const allSelected = selectedMoveIds.size === filteredRows.length;
+    setMoveSelection({ lembarId: activeLembarId, ids: allSelected ? [] : filteredRows.map((r) => r.id) });
+  };
+
+  const handleMoveToLembar = () => {
+    if (!canInput) {
+      toast.error('Role Anda tidak memiliki izin edit data.');
+      return;
+    }
+    if (isYearLocked) {
+      showLockedYearMessage();
+      return;
+    }
+    const targetExists = dateGroups.some(([id]) => id === moveTargetId);
+    if (selectedMoveIds.size === 0 || !targetExists || moveTargetId === activeLembarId) {
+      toast.error('Pilih data dan lembar tujuan terlebih dahulu.');
+      return;
+    }
+
+    const movedRows = dateGroups[activeLembar][1]
+      .filter((r) => selectedMoveIds.has(r.id))
+      .map((r) => ({ ...r, lembarId: moveTargetId, updatedAt: new Date() }));
+    const nextGroups = dateGroups
+      .map(([id, rows]) => {
+        if (id === activeLembarId) return [id, rows.filter((r) => !selectedMoveIds.has(r.id))] as const;
+        if (id === moveTargetId) return [id, [...rows, ...movedRows]] as const;
+        return [id, rows] as const;
+      })
+      .filter(([, rows]) => rows.length > 0);
+
+    // Nomor lembar mengikuti baris pertama tiap lembar di store, jadi baris tahun
+    // aktif disusun ulang per lembar agar urutan lembar tidak berubah.
+    const orderedRows = nextGroups.flatMap(([, rows]) => rows);
+    const activeYearIds = new Set(allRows.map((r) => r.id));
+    let cursor = 0;
+    const nextTransaksis = doorscrieftTransaksis.map((r) => (activeYearIds.has(r.id) ? orderedRows[cursor++] : r));
+
+    pushUndoSnapshot();
+    try {
+      setDoorscrieftTransaksis(nextTransaksis);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Data gagal dipindahkan.');
+      return;
+    }
+
+    const targetIndex = nextGroups.findIndex(([id]) => id === moveTargetId);
+    const sourceIndex = nextGroups.findIndex(([id]) => id === activeLembarId);
+    // Lembar asal yang jadi kosong tidak tampil lagi, jadi buka lembar tujuan.
+    setActiveLembar(sourceIndex >= 0 ? sourceIndex : targetIndex);
+    addAuditLog(
+      'Pindah Lembar Doorscrieft',
+      'Doorscrieft',
+      `${movedRows.length} baris (No ${movedRows.map((r) => r.no).join(', ')}) dari Lembar ${activeLembar + 1} ke Lembar ${targetIndex + 1}`,
+      moveTargetId,
+    );
+    toast.success(`${movedRows.length} data dipindahkan ke Lembar ${targetIndex + 1}.`, {
+      description: 'Salah pindah? Tekan Undo (Ctrl+Z).',
+    });
+    resetMoveMode();
+  };
+
   const goPrev = () => setActiveLembar((l) => Math.max(0, l - 1));
   const goNext = () => setActiveLembar((l) => Math.min(dateGroups.length - 1, l + 1));
   const goFirst = () => setActiveLembar(0);
@@ -1570,6 +1656,52 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                   </div>
                 );
               })}
+            </div>
+
+            <div className='flex flex-wrap items-center gap-3 border-t pt-2 dark:border-slate-700'>
+              <button
+                type='button'
+                role='switch'
+                aria-checked={isMoveMode}
+                disabled={isYearLocked || !canInput || dateGroups.length < 2}
+                onClick={() => (isMoveMode ? resetMoveMode() : setIsMoveMode(true))}
+                title={dateGroups.length < 2 ? 'Butuh minimal dua lembar' : 'Pindahkan data yang salah lembar'}
+                className='flex h-8 items-center gap-2 text-sm font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-200'
+              >
+                <span className={`relative h-5 w-9 rounded-full transition-colors ${isMoveMode ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-600'}`}>
+                  <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${isMoveMode ? 'translate-x-4' : ''}`} />
+                </span>
+                Pindah Lembar
+              </button>
+              {isMoveMode && (
+                <>
+                  <span className='text-xs text-slate-500 dark:text-slate-400'>
+                    {selectedMoveIds.size === 0 ? 'Centang data yang salah lembar' : `${selectedMoveIds.size} data dipilih`}
+                  </span>
+                  <select
+                    aria-label='Lembar tujuan'
+                    value={moveTargetId === activeLembarId ? '' : moveTargetId}
+                    onChange={(event) => setMoveTargetId(event.target.value)}
+                    className='h-8 rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                  >
+                    <option value=''>Pilih lembar tujuan</option>
+                    {dateGroups.map(([lembarId, rows], idx) => (
+                      idx === activeLembar ? null : (
+                        <option key={lembarId} value={lembarId}>
+                          Lembar {idx + 1} - {rows.length > 0 ? `${formatIndonesianDate(rows[0].tanggal)} (${rows.length} data)` : 'kosong'}
+                        </option>
+                      )
+                    ))}
+                  </select>
+                  <Button
+                    size='sm'
+                    onClick={handleMoveToLembar}
+                    disabled={isYearLocked || !canInput || selectedMoveIds.size === 0 || !moveTargetId || moveTargetId === activeLembarId}
+                  >
+                    <ArrowRightLeft className='mr-1 h-3.5 w-3.5' /> Pindahkan
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -1823,7 +1955,18 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
             <table className='w-full text-sm border-collapse'>
               <thead>
                 <tr className='border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-700'>
-                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-16 dark:text-white'>No</th>
+                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-16 dark:text-white'>
+                    {isMoveMode && filteredRows.length > 0 && (
+                      <input
+                        type='checkbox'
+                        aria-label='Pilih semua data'
+                        className='print-hidden mr-1.5 align-middle'
+                        checked={selectedMoveIds.size === filteredRows.length}
+                        onChange={toggleMoveAllRows}
+                      />
+                    )}
+                    No
+                  </th>
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-36 dark:text-white'>Tanggal</th>
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-left font-semibold text-xs dark:text-white'>Uraian</th>
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-32 dark:text-white'>Kode Anggaran</th>
@@ -1850,7 +1993,18 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                   <>
                     {filteredRows.map((r, idx) => (
                       <tr key={r.id} className='border-b hover:bg-slate-50 dark:hover:bg-slate-700 dark:border-slate-700'>
-                        <td className='px-3 py-2 border-r dark:border-slate-600 font-mono text-xs text-slate-500 dark:text-slate-400 w-16 text-center'>{r.no || idx + 1}</td>
+                        <td className='px-3 py-2 border-r dark:border-slate-600 font-mono text-xs text-slate-500 dark:text-slate-400 w-16 text-center'>
+                          {isMoveMode && (
+                            <input
+                              type='checkbox'
+                              aria-label={`Pilih data No ${r.no || idx + 1}`}
+                              className='print-hidden mr-1.5 align-middle'
+                              checked={selectedMoveIds.has(r.id)}
+                              onChange={() => toggleMoveRow(r.id)}
+                            />
+                          )}
+                          {r.no || idx + 1}
+                        </td>
                         <td className='px-3 py-2 border-r dark:border-slate-600 whitespace-nowrap w-36 text-xs text-center'>
                           {formatDateDisplay(r.tanggal)}
                         </td>
