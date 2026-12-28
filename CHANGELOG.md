@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.8.3](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.2...v1.8.3) (2026-12-28)
+
+
+### Dokumentasi
+
+* tambah release notes v1.8.3 ([46e2c32](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/46e2c32138ddc02624912b75f6c8f6b4a41b60a4))
+
+
+### Fitur
+
+* amankan data project, betulkan laporan, dan rapikan tampilan ([a239b1a](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/a239b1a09bb51a2ae4f332ad908bd0f42543c08f))
+* pencarian Buku Kas mencakup semua lembar ([7216c93](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/7216c934d5b9e37a08e820fce2c20baf8b447704))
+* saran uraian Buku Kas lebih pintar dan kode terisi otomatis ([eb82aea](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/eb82aeaca6c3bf75590cb46b04624fa9bc5062cc))
+
 ### [1.8.2](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.1...v1.8.2) (2026-12-28)
 
 
