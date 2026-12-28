@@ -11,6 +11,12 @@ type PrintOptions = {
   styleId?: string;
 };
 
+/** F4 bukan nama kertas yang dikenal CSS, jadi ukurannya harus ditulis dalam mm. Tanpa ini orientasinya ikut diabaikan. */
+export function getCssPageSize(paper: string, orientation: PrintOrientation) {
+  if (paper === 'F4') return orientation === 'landscape' ? '330mm 210mm' : '210mm 330mm';
+  return paper ? `${paper} ${orientation}` : orientation;
+}
+
 export function printWithPageSetup(options: PrintOptions = {}) {
   const {
     title,
@@ -27,7 +33,7 @@ export function printWithPageSetup(options: PrintOptions = {}) {
   const customSize = Number(customWidthMm) > 0 && Number(customHeightMm) > 0
     ? `${Number(customWidthMm)}mm ${Number(customHeightMm)}mm`
     : '';
-  const pageSize = customSize || (paper ? `${paper} ${orientation}` : orientation);
+  const pageSize = customSize || getCssPageSize(paper, orientation);
 
   const style = document.createElement('style');
   style.id = styleId;

@@ -98,9 +98,22 @@ function escapeHtml(value) {
     .replace(/'/g, '&#039;');
 }
 
+// Jendela pratinjau tidak boleh membuka file lokal, jadi gambar aplikasi (logo) ditanam sebagai data.
+function inlineAppImages(html) {
+  const folder = path.join(app.getAppPath(), 'frontend', isDev ? 'public' : 'dist');
+  const mime = { '.ico': 'image/x-icon', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+  return html.replace(/(<img\b[^>]*?\ssrc=")(?:\.?\/)?([\w-]+(\.(?:ico|png|jpe?g)))"/gi, (asli, awal, nama, ext) => {
+    try {
+      return `${awal}data:${mime[ext.toLowerCase()]};base64,${fs.readFileSync(path.join(folder, nama)).toString('base64')}"`;
+    } catch {
+      return asli;
+    }
+  });
+}
+
 function buildPrintPreviewHtml(options = {}) {
   const title = String(options.title || 'Preview Cetak');
-  const reportHtml = String(options.html || '<p>Preview cetak belum tersedia.</p>');
+  const reportHtml = inlineAppImages(String(options.html || '<p>Preview cetak belum tersedia.</p>'));
   const appStyles = String(options.styles || '').replace(/<\/style/gi, '<\\/style');
   const initial = {
     title,
@@ -153,13 +166,14 @@ function buildPrintPreviewHtml(options = {}) {
     .page-shell { margin: 0 auto; }
     .page-label { margin: 0 0 6px; color: #334155; font-size: 12px; font-weight: 700; text-align: center; }
     .page { background: #fff; box-shadow: 0 18px 45px rgba(15, 23, 42, .35); transform-origin: top left; color: #0f172a; overflow: hidden; }
-    .page-viewport { overflow: hidden; width: 100%; }
+    /* contain: size membuat isi halaman tidak dipecah ulang oleh browser saat dicetak. */
+    .page-viewport { overflow: hidden; width: 100%; contain: size layout paint; }
     .page-content { width: 100%; }
     .print-only { display: block !important; }
     .print-target { width: 100% !important; max-width: 100% !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: #fff !important; color: #0f172a !important; overflow: visible !important; }
     .print-hidden { display: none !important; }
     .print-report-content { width: 100%; overflow: visible; }
-    table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 11px; }
+    table { width: 100%; min-width: 0 !important; border-collapse: collapse; table-layout: auto; font-size: 11px; }
     th, td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: top; line-height: 1.25; }
     th { background: #f1f5f9; font-weight: 700; text-align: left; }
     header { border-bottom: 2px solid #0f172a; }
@@ -292,6 +306,34 @@ function buildPrintPreviewHtml(options = {}) {
       return zoom;
     }
 
+    // Batas halaman digeser ke atas baris yang terpotong, supaya tidak ada baris atau tanda tangan yang terbelah.
+    function hitungHalaman(tinggiHalaman) {
+      const atas = source.getBoundingClientRect().top;
+      const total = Math.max(source.scrollHeight, 1);
+      const blok = Array.from(source.querySelectorAll('tr, header, .print-signature, h1, h2, h3, h4, p'))
+        .map((node) => node.getBoundingClientRect())
+        .filter((kotak) => kotak.height > 0 && kotak.height <= tinggiHalaman)
+        .map((kotak) => ({ atas: kotak.top - atas, bawah: kotak.bottom - atas }));
+      const halaman = [];
+      let mulai = 0;
+      while (total - mulai > 1) {
+        let akhir = Math.min(total, mulai + tinggiHalaman);
+        if (akhir < total) {
+          let batas = akhir;
+          for (;;) {
+            const terbelah = blok.filter((item) => item.atas < batas - 0.5 && item.bawah > batas + 0.5);
+            if (terbelah.length === 0) break;
+            batas = Math.min(...terbelah.map((item) => item.atas));
+          }
+          // Jangan sampai halaman jadi hampir kosong kalau tidak ada batas yang bersih di dekat bawah.
+          if (batas > mulai + tinggiHalaman * 0.4) akhir = batas;
+        }
+        halaman.push({ mulai, tinggi: akhir - mulai });
+        mulai = akhir;
+      }
+      return halaman.length > 0 ? halaman : [{ mulai: 0, tinggi: tinggiHalaman }];
+    }
+
     function render() {
       const p = measurePage();
       const marginPx = Number(margin.value) * MM_TO_PX;
@@ -301,7 +343,8 @@ function buildPrintPreviewHtml(options = {}) {
       source.style.width = printableWidth + 'px';
       source.classList.toggle('compact', el('compact').checked);
       source.classList.toggle('hide-signatures', !el('signatures').checked);
-      const pageCount = Math.max(1, Math.ceil(Math.max(source.scrollHeight, 1) / printableHeight));
+      const halaman = hitungHalaman(printableHeight);
+      const pageCount = halaman.length;
       pageList.innerHTML = '';
       for (let index = 0; index < pageCount; index += 1) {
         const shell = document.createElement('section');
@@ -323,13 +366,14 @@ function buildPrintPreviewHtml(options = {}) {
 
         const viewport = document.createElement('div');
         viewport.className = 'page-viewport';
-        viewport.style.height = printableHeight + 'px';
+        viewport.style.height = halaman[index].tinggi + 'px';
+        viewport.style.setProperty('--printable-height', halaman[index].tinggi + 'px');
         viewport.style.width = printableWidth + 'px';
 
         const content = document.createElement('div');
         content.className = 'page-content';
         content.style.width = printableWidth + 'px';
-        content.style.transform = 'translateY(-' + Math.round(index * printableHeight) + 'px)';
+        content.style.transform = 'translateY(-' + halaman[index].mulai + 'px)';
         content.innerHTML = source.innerHTML;
 
         viewport.appendChild(content);
@@ -346,7 +390,6 @@ function buildPrintPreviewHtml(options = {}) {
       document.documentElement.style.setProperty('--page-width', p.width + 'px');
       document.documentElement.style.setProperty('--page-height', p.height + 'px');
       document.documentElement.style.setProperty('--page-padding', Math.round(marginPx) + 'px');
-      document.documentElement.style.setProperty('--printable-height', printableHeight + 'px');
     }
 
     paper.value = init.paper || 'F4';

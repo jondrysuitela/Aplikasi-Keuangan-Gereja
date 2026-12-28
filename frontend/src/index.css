@@ -57,6 +57,11 @@ body {
   text-align: left;
 }
 
+/* Lebar minimum tabel hanya untuk layar; di kertas tabel harus muat selebar halaman. */
+.print-preview-frame table {
+  min-width: 0 !important;
+}
+
 .print-preview-compact table {
   font-size: 9.5px;
 }
@@ -165,6 +170,15 @@ html.dark body {
 
   .print-hidden {
     display: none !important;
+  }
+
+  .print-target table {
+    min-width: 0 !important;
+  }
+
+  .print-target .overflow-x-auto,
+  .print-target .overflow-auto {
+    overflow: visible !important;
   }
 
   .print-report-content table {
