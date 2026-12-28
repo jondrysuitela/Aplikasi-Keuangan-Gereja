@@ -10,6 +10,28 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.4',
+    date: '2026-12-28',
+    label: 'Tampilan Baru & Cetak Rapi',
+    stability: 'stable',
+    summary: 'Tampilan lebih ringkas dan seragam, Dashboard bisa diklik, Buku Kas punya pintasan keyboard, dan hasil cetak dibetulkan.',
+    highlights: [
+      'Menu samping bisa dikecilkan, dan otomatis ringkas di layar sempit.',
+      'Kartu, grafik, dan transaksi terbaru di Dashboard bisa diklik untuk membuka rinciannya. Kartu juga menampilkan perbandingan dengan bulan sebelumnya.',
+      'Buku Kas lebih padat, judul kolom tetap terlihat saat digulir, dan kolom dirapatkan di layar kecil.',
+      'Pintasan di Buku Kas: Ctrl+T tambah data, Ctrl+F cari, Ctrl+Page Up/Page Down pindah lembar.',
+      'Cetak Buku Kas ukuran F4 sekarang benar 210 x 330 mm, tegak maupun mendatar.',
+      'Logo gereja muncul di cetakan laporan, kolom tidak terpotong, dan baris tidak terbelah di batas halaman.',
+      'Cetakan Ringkasan Saldo menampilkan pendapatan dan pengeluaran dalam baris yang sejajar.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test export, perhitungan, dan saran uraian hijau.',
+      'Build frontend hijau.',
+      'Hasil cetak laporan diperiksa lewat PDF.',
+    ],
+  },
+  {
     version: '1.8.3',
     date: '2026-12-28',
     label: 'Data Lebih Aman & Menu Baru',
