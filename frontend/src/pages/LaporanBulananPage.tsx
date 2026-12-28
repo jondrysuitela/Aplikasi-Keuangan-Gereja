@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { useStore } from '@/stores';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { Check, Download, Edit2, FileText, ShieldCheck, AlertTriangle, ArrowUpCircle, ArrowDownCircle, Wallet, Eye } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { churchLogoUrl } from '@/lib/assets';
@@ -166,25 +168,15 @@ export function LaporanBulananPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <div className='flex items-center gap-2 text-sm font-medium text-sky-700 dark:text-sky-300'>
-            <FileText className='h-4 w-4' />
-            Realisasi Perbulan
-          </div>
-          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Realisasi Perbulan</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Konsolidasi laporan, validasi, preview cetak, dan jalur review periode {periodLabel}</p>
-        </div>
-        <div className='flex flex-wrap gap-2'>
-          <Button variant='outline' onClick={() => { window.location.hash = '#/cek-data'; }}>
-            <ShieldCheck className='mr-2 h-4 w-4' /> Cek Data
-          </Button>
-          <Button variant='outline' onClick={handleExportExcel} disabled={!canExport}>
-            <Download className='mr-2 h-4 w-4' /> Export Excel
-          </Button>
-          <ReportPrintButton title={`Realisasi_Perbulan_${MONTHS[normalizedBulanAwal - 1]}_sd_${MONTHS[normalizedBulanAkhir - 1]}_${tahunAktif}`} disabled={!canExport} />
-        </div>
-      </div>
+      <PageHeader title="Realisasi Perbulan" detail={<>Konsolidasi laporan, validasi, preview cetak, dan jalur review periode {periodLabel}</>}>
+        <Button variant='outline' onClick={() => { window.location.hash = '#/cek-data'; }}>
+          <ShieldCheck className='mr-2 h-4 w-4' /> Cek Data
+        </Button>
+        <Button variant='outline' onClick={handleExportExcel} disabled={!canExport}>
+          <Download className='mr-2 h-4 w-4' /> Export Excel
+        </Button>
+        <ReportPrintButton title={`Realisasi_Perbulan_${MONTHS[normalizedBulanAwal - 1]}_sd_${MONTHS[normalizedBulanAkhir - 1]}_${tahunAktif}`} disabled={!canExport} />
+      </PageHeader>
 
       <Card className='print-hidden'>
         <CardContent className='p-4'>
@@ -228,15 +220,26 @@ export function LaporanBulananPage() {
         </CardContent>
       </Card>
 
-      <Card className='overflow-hidden print-hidden'>
-        <CardHeader className='border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900'>
-          <div className='flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between'>
-            <div>
-              <CardTitle className='text-base'>Ringkasan Kesiapan Laporan</CardTitle>
-              <p className='mt-1 text-sm text-slate-500 dark:text-slate-400'>
-                Gunakan panel ini sebagai titik awal review sebelum mencetak atau export laporan.
-              </p>
-            </div>
+      <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-4 print-hidden'>
+        <StatCard title='Total Pendapatan' value={formatCurrency(totalPendapatan)} icon={<ArrowUpCircle className='h-4 w-4' />} tone='good' />
+        <StatCard title='Total Pengeluaran' value={formatCurrency(totalPengeluaran)} icon={<ArrowDownCircle className='h-4 w-4' />} tone='bad' />
+        <StatCard title='Sisa Saldo' value={formatCurrency(sisaSaldo)} icon={<Wallet className='h-4 w-4' />} tone={sisaSaldo >= 0 ? 'info' : 'bad'} />
+        <StatCard
+          title='Transaksi'
+          value={periodRows.length}
+          detail={`${activeMonths} dari ${reportRows.length} bulan memiliki data`}
+          icon={<FileText className='h-4 w-4' />}
+        />
+      </div>
+
+      <Card className='print-hidden'>
+        <CardContent className='flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between'>
+          <div>
+            <p className='font-semibold text-slate-900 dark:text-white'>Kesiapan Laporan</p>
+            <p className='mt-0.5 text-sm text-slate-500 dark:text-slate-400'>
+              {validationSummary.errors} error dan {validationSummary.warnings} peringatan pada tanggal, kode, atau nominal.
+            </p>
+          </div>
             <div className={`inline-flex w-fit items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold ${
               validationSummary.errors > 0
                 ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
@@ -247,99 +250,7 @@ export function LaporanBulananPage() {
               {validationSummary.errors > 0 ? <AlertTriangle className='h-4 w-4' /> : <ShieldCheck className='h-4 w-4' />}
               {reportStatus}
             </div>
-          </div>
-        </CardHeader>
-        <CardContent className='p-4'>
-          <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-4'>
-            <ReportMetric label='Transaksi Periode' value={String(periodRows.length)} detail={`${activeMonths} dari ${reportRows.length} bulan memiliki data`} />
-            <ReportMetric label='Pendapatan' value={formatCurrency(totalPendapatan)} detail='Total penerimaan tercatat' tone='good' />
-            <ReportMetric label='Pengeluaran' value={formatCurrency(totalPengeluaran)} detail='Total pengeluaran tercatat' tone='bad' />
-            <ReportMetric label='Validasi' value={`${validationSummary.errors} error`} detail={`${validationSummary.warnings} peringatan`} tone={validationSummary.errors > 0 ? 'bad' : validationSummary.warnings > 0 ? 'warn' : 'good'} />
-          </div>
         </CardContent>
-      </Card>
-
-      <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-4 print-hidden'>
-        <Card>
-          <CardContent className='p-4'>
-            <div className='flex items-start justify-between gap-3'>
-              <div>
-                <p className='text-sm text-slate-500 dark:text-slate-400'>Total Pendapatan</p>
-                <p className='mt-2 text-xl font-bold text-emerald-700 dark:text-emerald-300'>{formatCurrency(totalPendapatan)}</p>
-              </div>
-              <ArrowUpCircle className='h-5 w-5 text-emerald-600' />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <div className='flex items-start justify-between gap-3'>
-              <div>
-                <p className='text-sm text-slate-500 dark:text-slate-400'>Total Pengeluaran</p>
-                <p className='mt-2 text-xl font-bold text-rose-700 dark:text-rose-300'>{formatCurrency(totalPengeluaran)}</p>
-              </div>
-              <ArrowDownCircle className='h-5 w-5 text-rose-600' />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <div className='flex items-start justify-between gap-3'>
-              <div>
-                <p className='text-sm text-slate-500 dark:text-slate-400'>Sisa Saldo</p>
-                <p className={`mt-2 text-xl font-bold ${sisaSaldo >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-700 dark:text-rose-300'}`}>
-                  {formatCurrency(sisaSaldo)}
-                </p>
-              </div>
-              <Wallet className='h-5 w-5 text-slate-500' />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <div className='flex items-start justify-between gap-3'>
-              <div>
-                <p className='text-sm text-slate-500 dark:text-slate-400'>Status Laporan</p>
-                <p className={`mt-2 text-base font-bold ${
-                  validationSummary.errors > 0
-                    ? 'text-rose-700 dark:text-rose-300'
-                    : validationSummary.warnings > 0
-                      ? 'text-amber-700 dark:text-amber-300'
-                      : 'text-emerald-700 dark:text-emerald-300'
-                }`}>
-                  {reportStatus}
-                </p>
-                <p className='mt-1 text-xs text-slate-500 dark:text-slate-400'>
-                  {periodRows.length} transaksi, {activeMonths} bulan aktif
-                </p>
-              </div>
-              {validationSummary.errors > 0 ? (
-                <AlertTriangle className='h-5 w-5 text-rose-600' />
-              ) : (
-                <ShieldCheck className='h-5 w-5 text-emerald-600' />
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className='print-hidden'>
-        <CardHeader className='gap-3 lg:flex-row lg:items-center lg:justify-between'>
-          <div>
-            <CardTitle className='text-base'>Kesiapan Laporan</CardTitle>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>
-              Validasi membantu memastikan laporan final tidak membawa tanggal, kode, atau nominal bermasalah.
-            </p>
-          </div>
-          <div className='flex flex-wrap gap-2 text-sm'>
-            <span className='rounded-md border border-slate-200 px-3 py-1.5 text-slate-600 dark:border-slate-700 dark:text-slate-300'>
-              Error: {validationSummary.errors}
-            </span>
-            <span className='rounded-md border border-slate-200 px-3 py-1.5 text-slate-600 dark:border-slate-700 dark:text-slate-300'>
-              Warning: {validationSummary.warnings}
-            </span>
-          </div>
-        </CardHeader>
       </Card>
 
       <Card id='realisasi-perbulan' className='overflow-hidden scroll-mt-4'>
@@ -471,24 +382,6 @@ export function LaporanBulananPage() {
           </div>
         </CardContent>
       </Card>
-    </div>
-  );
-}
-
-function ReportMetric({ label, value, detail, tone = 'neutral' }: { label: string; value: string; detail: string; tone?: 'good' | 'warn' | 'bad' | 'neutral' }) {
-  return (
-    <div className='rounded-md border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800'>
-      <p className='text-xs font-medium text-slate-500 dark:text-slate-400'>{label}</p>
-      <p className={`mt-1 text-lg font-bold ${
-        tone === 'good'
-          ? 'text-emerald-700 dark:text-emerald-300'
-          : tone === 'warn'
-            ? 'text-amber-700 dark:text-amber-300'
-            : tone === 'bad'
-              ? 'text-rose-700 dark:text-rose-300'
-              : 'text-slate-900 dark:text-white'
-      }`}>{value}</p>
-      <p className='mt-0.5 text-xs text-slate-500 dark:text-slate-400'>{detail}</p>
     </div>
   );
 }

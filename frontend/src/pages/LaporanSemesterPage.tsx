@@ -8,6 +8,8 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { Download, FileText, TrendingUp, TrendingDown, Wallet, Users, Layers, ChevronDown, ChevronRight } from 'lucide-react';
 import type { DoorscrieftRowInput, SubSeksi, BatangTubuhItem } from '@/types';
@@ -297,16 +299,7 @@ export function LaporanSemesterPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='sticky top-0 z-10 bg-gray-50 dark:bg-slate-900 pt-4 pb-3 -mx-4 px-4 border-b border-slate-200 dark:border-slate-700 mb-6'>
-      {/* Header */}
-      <div className='mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between'>
-        <div>
-          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Laporan Semester</h1>
-          <p className='mt-1 text-sm text-slate-500 dark:text-slate-400'>
-            {namaJemaat} — Tahun {tahunLabel}
-          </p>
-        </div>
-        <div className='flex flex-wrap items-center gap-2'>
+      <PageHeader title='Laporan Semester' detail={`${namaJemaat} — Tahun ${tahunLabel}`}>
         <div className='flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800'>
           {([1, 2] as Semester[]).map((s) => (
             <button
@@ -327,41 +320,11 @@ export function LaporanSemesterPage() {
           <Download className='mr-2 h-4 w-4' /> Export Excel
         </Button>
         <ReportPrintButton title={`Laporan_Semester_${semester}_${tahunAktif}`} orientation='portrait' disabled={!canExport || !adaData} />
-        </div>
-      </div>
+      </PageHeader>
 
-      {/* Summary cards */}
-      <div className='grid gap-4 sm:grid-cols-2'>
-        <Card>
-          <CardContent className='flex items-center gap-4 py-5'>
-            <div className='rounded-full bg-emerald-100 p-3 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'>
-              <TrendingUp className='h-6 w-6' />
-            </div>
-            <div>
-              <p className='text-sm font-medium text-slate-500 dark:text-slate-400'>Total Pendapatan</p>
-              <p className='text-2xl font-bold text-emerald-700 dark:text-emerald-300'>
-                {formatCurrency(semesterData.totalPendapatan)}
-              </p>
-              <p className='text-xs text-slate-400'>Semua transaksi, termasuk di luar Sub Seksi</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='flex items-center gap-4 py-5'>
-            <div className='rounded-full bg-rose-100 p-3 text-rose-700 dark:bg-rose-950 dark:text-rose-300'>
-              <TrendingDown className='h-6 w-6' />
-            </div>
-            <div>
-              <p className='text-sm font-medium text-slate-500 dark:text-slate-400'>Total Pengeluaran</p>
-              <p className='text-2xl font-bold text-rose-700 dark:text-rose-300'>
-                {formatCurrency(semesterData.totalPengeluaran)}
-              </p>
-              <p className='text-xs text-slate-400'>Semua transaksi, termasuk di luar Sub Seksi</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
+      <div className='grid gap-3 sm:grid-cols-2'>
+        <StatCard title='Total Pendapatan' value={formatCurrency(semesterData.totalPendapatan)} detail='Semua transaksi, termasuk di luar Sub Seksi' icon={<TrendingUp className='h-4 w-4' />} tone='good' />
+        <StatCard title='Total Pengeluaran' value={formatCurrency(semesterData.totalPengeluaran)} detail='Semua transaksi, termasuk di luar Sub Seksi' icon={<TrendingDown className='h-4 w-4' />} tone='bad' />
       </div>
 
       <ReportPrintDocument title='LAPORAN SEMESTER PER SUB SEKSI' subtitle={`${bulanLabel} ${tahunLabel}`}>

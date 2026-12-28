@@ -1,10 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Calendar, CheckCircle, AlertCircle } from 'lucide-react';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
+import { Calendar, CheckCircle, AlertCircle, ArrowUpCircle, ArrowDownCircle, Wallet } from 'lucide-react';
 import { formatCurrency, getLatestFilledMonth, getMonthName } from '@/lib/utils';
 import { ReportPrintButton, ReportPrintDocument } from '@/components/print/ReportPrint';
 import { AppStateMessage } from '@/components/AppStateMessage';
+
+const KOLOM_JARAK = { width: 16, padding: 0, border: 0, background: 'transparent' };
+
+function renderSisiCetak(items: Array<{ kode: string; nama: string; total: number }>, index: number, pesanKosong: string) {
+  if (items.length === 0 && index === 0) return <td colSpan={3} className='text-center'>{pesanKosong}</td>;
+  const item = items[index];
+  if (!item) return <td colSpan={3} style={{ border: 0 }} />;
+  return (
+    <>
+      <td>{item.kode}</td>
+      <td>{item.nama}</td>
+      <td className='text-right'>{formatCurrency(item.total)}</td>
+    </>
+  );
+}
 
 export function RekonsiliasiPage() {
   const { doorscrieftTransaksis, tahunAktif } = useStore();
@@ -70,13 +87,9 @@ export function RekonsiliasiPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Ringkasan Saldo</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Total pemasukan, pengeluaran, dan saldo dari Januari sampai bulan yang dipilih</p>
-        </div>
+      <PageHeader title="Ringkasan Saldo" detail="Total pemasukan, pengeluaran, dan saldo dari Januari sampai bulan yang dipilih">
         <ReportPrintButton title={`Rekonsiliasi_Januari_sd_${getMonthName(selectedBulan)}_${tahunAktif}`} />
-      </div>
+      </PageHeader>
 
       <ReportPrintDocument
         title='REKONSILIASI'
@@ -108,54 +121,34 @@ export function RekonsiliasiPage() {
           </tbody>
         </table>
 
-        <div className='mt-4 grid grid-cols-2 gap-4'>
-          <table>
-            <thead>
-              <tr>
-                <th colSpan={3}>Pendapatan per Kode Anggaran</th>
+        {/* Satu tabel untuk dua sisi, supaya barisnya sejajar dan tidak terbelah di batas halaman. */}
+        <table className='mt-4'>
+          <thead>
+            <tr>
+              <th colSpan={3}>Pendapatan per Kode Anggaran</th>
+              <td style={KOLOM_JARAK} />
+              <th colSpan={3}>Pengeluaran per Kode Anggaran</th>
+            </tr>
+            <tr>
+              <th>Kode</th>
+              <th>Mata Anggaran</th>
+              <th className='text-right'>Total</th>
+              <td style={KOLOM_JARAK} />
+              <th>Kode</th>
+              <th>Mata Anggaran</th>
+              <th className='text-right'>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: Math.max(1, detailPemasukan.length, detailPengeluaran.length) }, (_, index) => (
+              <tr key={index}>
+                {renderSisiCetak(detailPemasukan, index, 'Tidak ada data pendapatan.')}
+                <td style={KOLOM_JARAK} />
+                {renderSisiCetak(detailPengeluaran, index, 'Tidak ada data pengeluaran.')}
               </tr>
-              <tr>
-                <th>Kode</th>
-                <th>Mata Anggaran</th>
-                <th className='text-right'>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detailPemasukan.length === 0 ? (
-                <tr><td colSpan={3} className='text-center'>Tidak ada data pendapatan.</td></tr>
-              ) : detailPemasukan.map((item) => (
-                <tr key={item.kode}>
-                  <td>{item.kode}</td>
-                  <td>{item.nama}</td>
-                  <td className='text-right'>{formatCurrency(item.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <table>
-            <thead>
-              <tr>
-                <th colSpan={3}>Pengeluaran per Kode Anggaran</th>
-              </tr>
-              <tr>
-                <th>Kode</th>
-                <th>Mata Anggaran</th>
-                <th className='text-right'>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detailPengeluaran.length === 0 ? (
-                <tr><td colSpan={3} className='text-center'>Tidak ada data pengeluaran.</td></tr>
-              ) : detailPengeluaran.map((item) => (
-                <tr key={item.kode}>
-                  <td>{item.kode}</td>
-                  <td>{item.nama}</td>
-                  <td className='text-right'>{formatCurrency(item.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </ReportPrintDocument>
 
       <div className='flex items-center gap-4'>
@@ -177,38 +170,10 @@ export function RekonsiliasiPage() {
         </select>
       </div>
 
-      <div className='grid gap-4 md:grid-cols-3'>
-        <Card>
-          <CardContent className='pt-6'>
-            <div className='text-center'>
-              <p className='text-sm text-slate-500'>Total Pemasukan</p>
-              <p className='text-2xl font-bold text-green-600 mt-2'>{formatCurrency(cumulativeData.totalPemasukan)}</p>
-              <p className='mt-1 text-xs text-slate-500'>Januari - {getMonthName(selectedBulan)} {tahunAktif}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className='pt-6'>
-            <div className='text-center'>
-              <p className='text-sm text-slate-500'>Total Pengeluaran</p>
-              <p className='text-2xl font-bold text-red-600 mt-2'>{formatCurrency(cumulativeData.totalPengeluaran)}</p>
-              <p className='mt-1 text-xs text-slate-500'>Januari - {getMonthName(selectedBulan)} {tahunAktif}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className={totalSaldo >= 0 ? 'border-green-500' : 'border-red-500'}>
-          <CardContent className='pt-6'>
-            <div className='text-center'>
-              <p className='text-sm text-slate-500'>Saldo</p>
-              <p className={'text-2xl font-bold mt-2 ' + (totalSaldo >= 0 ? 'text-green-600' : 'text-red-600')}>
-                {formatCurrency(totalSaldo)}
-              </p>
-              <p className='mt-1 text-xs text-slate-500'>Januari - {getMonthName(selectedBulan)} {tahunAktif}</p>
-            </div>
-          </CardContent>
-        </Card>
+      <div className='grid gap-3 md:grid-cols-3'>
+        <StatCard title='Total Pemasukan' value={formatCurrency(cumulativeData.totalPemasukan)} detail={`Januari - ${getMonthName(selectedBulan)} ${tahunAktif}`} icon={<ArrowUpCircle className='h-4 w-4' />} tone='good' />
+        <StatCard title='Total Pengeluaran' value={formatCurrency(cumulativeData.totalPengeluaran)} detail={`Januari - ${getMonthName(selectedBulan)} ${tahunAktif}`} icon={<ArrowDownCircle className='h-4 w-4' />} tone='bad' />
+        <StatCard title='Saldo' value={formatCurrency(totalSaldo)} detail={`Januari - ${getMonthName(selectedBulan)} ${tahunAktif}`} icon={<Wallet className='h-4 w-4' />} tone={totalSaldo >= 0 ? 'info' : 'bad'} />
       </div>
 
       <Card>

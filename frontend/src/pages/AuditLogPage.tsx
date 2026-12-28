@@ -3,6 +3,8 @@ import { Download, History, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { Input } from '@/components/ui/input';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useStore } from '@/stores';
@@ -94,25 +96,19 @@ export function AuditLogPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Riwayat Aktivitas</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Jejak perubahan project, login, backup, export, dan pengaturan aplikasi.</p>
-        </div>
-        <div className='flex flex-wrap gap-2'>
-          <Button variant='outline' onClick={handleExport} disabled={filteredLogs.length === 0}>
-            <Download className='mr-2 h-4 w-4' /> Export CSV
-          </Button>
-          <Button variant='outline' onClick={handleClear} disabled={auditLogs.length === 0}>
-            <Trash2 className='mr-2 h-4 w-4' /> Hapus Riwayat
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Riwayat Aktivitas" detail="Jejak perubahan project, login, backup, export, dan pengaturan aplikasi.">
+        <Button variant='outline' onClick={handleExport} disabled={filteredLogs.length === 0}>
+          <Download className='mr-2 h-4 w-4' /> Export CSV
+        </Button>
+        <Button variant='outline' onClick={handleClear} disabled={auditLogs.length === 0}>
+          <Trash2 className='mr-2 h-4 w-4' /> Hapus Riwayat
+        </Button>
+      </PageHeader>
 
       <div className='grid gap-4 md:grid-cols-3'>
-        <AuditMetric title='Total Aktivitas' value={String(auditLogs.length)} detail='Seluruh project saat ini' icon={<History className='h-4 w-4' />} />
-        <AuditMetric title='Hari Ini' value={String(todayCount)} detail='Aktivitas pada tanggal berjalan' icon={<ShieldCheck className='h-4 w-4' />} />
-        <AuditMetric title='Hasil Filter' value={String(filteredLogs.length)} detail='Sesuai pencarian dan entitas' icon={<Search className='h-4 w-4' />} />
+        <StatCard title='Total Aktivitas' value={String(auditLogs.length)} detail='Seluruh project saat ini' icon={<History className='h-4 w-4' />} />
+        <StatCard title='Hari Ini' value={String(todayCount)} detail='Aktivitas pada tanggal berjalan' icon={<ShieldCheck className='h-4 w-4' />} />
+        <StatCard title='Hasil Filter' value={String(filteredLogs.length)} detail='Sesuai pencarian dan entitas' icon={<Search className='h-4 w-4' />} />
       </div>
 
       <Card>
@@ -180,22 +176,5 @@ export function AuditLogPage() {
         </CardContent>
       </Card>
     </div>
-  );
-}
-
-function AuditMetric({ title, value, detail, icon }: { title: string; value: string; detail: string; icon: React.ReactNode }) {
-  return (
-    <Card>
-      <CardContent className='flex items-center gap-3 p-4'>
-        <div className='flex h-10 w-10 items-center justify-center rounded-md bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'>
-          {icon}
-        </div>
-        <div>
-          <p className='text-xs uppercase text-slate-500 dark:text-slate-400'>{title}</p>
-          <p className='text-xl font-semibold text-slate-900 dark:text-white'>{value}</p>
-          <p className='text-xs text-slate-500 dark:text-slate-400'>{detail}</p>
-        </div>
-      </CardContent>
-    </Card>
   );
 }

@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -460,21 +461,14 @@ export function PengaturanPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <p className='text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400'>Aplikasi</p>
-          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Pengaturan</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Kelola identitas gereja, akses pengguna, project, backup, dan keamanan tahun anggaran.</p>
-        </div>
-        <div className='flex flex-wrap gap-2'>
-          <Button variant='outline' size='sm' onClick={refreshAppHealth} disabled={checkingUpdate}>
-            <RefreshCw className='mr-2 h-4 w-4' /> {checkingUpdate ? 'Mengecek...' : 'Refresh Status'}
-          </Button>
-          <Button variant='outline' size='sm' onClick={handleNativeBackup}>
-            <HardDrive className='mr-2 h-4 w-4' /> Backup Project
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Pengaturan" detail="Kelola identitas gereja, akses pengguna, project, backup, dan keamanan tahun anggaran.">
+        <Button variant='outline' size='sm' onClick={refreshAppHealth} disabled={checkingUpdate}>
+          <RefreshCw className='mr-2 h-4 w-4' /> {checkingUpdate ? 'Mengecek...' : 'Refresh Status'}
+        </Button>
+        <Button variant='outline' size='sm' onClick={handleNativeBackup}>
+          <HardDrive className='mr-2 h-4 w-4' /> Backup Project
+        </Button>
+      </PageHeader>
 
       <div role='tablist' aria-label='Bagian pengaturan' className='flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-700'>
         {TABS.map(([id, label]) => (

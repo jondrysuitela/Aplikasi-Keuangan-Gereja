@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/lib/utils';
-import { ArrowDownCircle, BookOpen, ChevronRight, FileText, Search } from 'lucide-react';
+import { BookOpen, ChevronRight, FileText, Search } from 'lucide-react';
 import type { DoorscrieftRowInput, KodeAnggaranItem } from '@/types';
 import { ReportPrintButton, ReportPrintDocument } from '@/components/print/ReportPrint';
 
@@ -93,17 +95,9 @@ export function KomponenBelanjaPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <div className='flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-300'>
-            <ArrowDownCircle className='h-4 w-4' />
-            Laporan Pengeluaran
-          </div>
-          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Pengeluaran per Kode</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Mata anggaran pengeluaran yang terpakai di Buku Kas Tahun {tahunAktif}</p>
-        </div>
+      <PageHeader title="Pengeluaran per Kode" detail={<>Mata anggaran pengeluaran yang terpakai di Buku Kas Tahun {tahunAktif}</>}>
         <ReportPrintButton title={`Komponen_Pengeluaran_${tahunAktif}`} />
-      </div>
+      </PageHeader>
 
       <ReportPrintDocument
         title='KOMPONEN PENGELUARAN'
@@ -146,26 +140,9 @@ export function KomponenBelanjaPage() {
       </ReportPrintDocument>
 
       <div className='grid gap-3 md:grid-cols-3'>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Total Pengeluaran</p>
-            <p className='mt-2 text-xl font-bold text-rose-700 dark:text-rose-300'>{formatCurrency(summary.total)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Kode Aktif</p>
-            <p className='mt-2 text-xl font-bold text-slate-900 dark:text-white'>{kodeAnggaranBelanjaFromDoorscrieft.length}</p>
-            <p className='text-xs text-slate-500 dark:text-slate-400'>{summary.count} transaksi</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Komponen Terbesar</p>
-            <p className='mt-2 truncate text-base font-bold text-slate-900 dark:text-white'>{summary.top?.kodeAnggaran || '-'}</p>
-            <p className='text-xs text-slate-500 dark:text-slate-400'>{summary.top ? formatCurrency(summary.top.total) : 'Belum ada data'}</p>
-          </CardContent>
-        </Card>
+        <StatCard title="Total Pengeluaran" value={formatCurrency(summary.total)} tone='bad' />
+        <StatCard title="Kode Aktif" value={kodeAnggaranBelanjaFromDoorscrieft.length} detail={<>{summary.count} transaksi</>} />
+        <StatCard title="Komponen Terbesar" value={summary.top?.kodeAnggaran || '-'} detail={summary.top ? formatCurrency(summary.top.total) : 'Belum ada data'} />
       </div>
 
       <div className='grid min-h-0 gap-4 xl:grid-cols-[420px_minmax(0,1fr)]'>

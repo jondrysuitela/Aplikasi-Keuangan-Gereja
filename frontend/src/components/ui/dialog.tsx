@@ -78,7 +78,7 @@ const Dialog: React.FC<DialogProps> = ({ open, draggable = false, placement = 'c
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[9999] bg-black/50 px-4"
+      className="muncul-halus fixed inset-0 z-[9999] bg-black/50 px-4"
       onMouseDown={handleDialogMouseDown}
     >
       <div

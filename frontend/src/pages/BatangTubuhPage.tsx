@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { generateId } from '@/lib/utils';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MenuLainnya } from '@/components/ui/menu-lainnya';
@@ -945,27 +947,17 @@ export function BatangTubuhPage() {
     return (
       <>
       <div className="space-y-6">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-medium text-sky-700 dark:text-sky-300">
-              <Layers3 className="h-4 w-4" />
-              Struktur Anggaran
-            </div>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Anggaran vs Realisasi</h1>
-            <p className="text-slate-500 dark:text-slate-400">Bandingkan anggaran dengan transaksi per kode (Batang Tubuh) Tahun {tahunAktif}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={handleSyncFromMasterKode} disabled={isYearLocked || !canInput}>
-              <Layers3 className="mr-2 h-4 w-4" /> Sinkron Master
-            </Button>
-            <Button variant="outline" onClick={handleExport}>
-              <Download className="mr-2 h-4 w-4" /> Export Excel
-            </Button>
-            <Button onClick={openImportPreview} disabled={isYearLocked || !canInput}>
-              <Upload className="mr-2 h-4 w-4" /> Import
-            </Button>
-          </div>
-        </div>
+        <PageHeader title="Anggaran vs Realisasi" detail={<>Bandingkan anggaran dengan transaksi per kode (Batang Tubuh) Tahun {tahunAktif}</>}>
+          <Button variant="outline" onClick={handleSyncFromMasterKode} disabled={isYearLocked || !canInput}>
+            <Layers3 className="mr-2 h-4 w-4" /> Sinkron Master
+          </Button>
+          <Button variant="outline" onClick={handleExport}>
+            <Download className="mr-2 h-4 w-4" /> Export Excel
+          </Button>
+          <Button onClick={openImportPreview} disabled={isYearLocked || !canInput}>
+            <Upload className="mr-2 h-4 w-4" /> Import
+          </Button>
+        </PageHeader>
         {isYearLocked && <YearLockedBanner tahun={tahunAktif} detail='Anggaran Batang Tubuh hanya bisa dilihat. Buka kunci dari Pengaturan jika perlu revisi.' />}
         <Card>
           <CardContent className="p-6">
@@ -987,123 +979,113 @@ export function BatangTubuhPage() {
     <>
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium text-sky-700 dark:text-sky-300">
-            <Layers3 className="h-4 w-4" />
-            Struktur Anggaran
-          </div>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Anggaran vs Realisasi</h1>
-          <p className="text-slate-500 dark:text-slate-400">Bandingkan anggaran dengan transaksi per kode (Batang Tubuh) Tahun {tahunAktif}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <ReportPrintButton title={`Batang_Tubuh_${jenis}_${tahunAktif}`} />
-          <Button variant="outline" onClick={handleExport}>
-            <Download className="mr-2 h-4 w-4" /> Export Excel
-          </Button>
-          <Button disabled={isYearLocked || !canInput} onClick={async () => {
-            openImportPreview();
-          }}>
-            <Upload className="mr-2 h-4 w-4" /> Import
-          </Button>
-          <MenuLainnya>
-          <Button variant="ghost" className="justify-start" onClick={handleSyncFromMasterKode} disabled={isYearLocked || !canInput}>
-            <Layers3 className="mr-2 h-4 w-4" /> Sinkron Master
-          </Button>
-          <Button variant="ghost" className="justify-start" onClick={async () => {
-            const electronAPI = getBatangTubuhElectronAPI();
-            if (!electronAPI?.downloadBatangTubuhTemplate) {
-              toast.error('Fitur template tidak tersedia di mode ini.');
-              return;
-            }
-            try {
-              let templateSource = batangTubuhs;
-              if (electronAPI?.loadBatangTubuh) {
-                const loaded = await electronAPI.loadBatangTubuh();
-                if (Array.isArray(loaded) && loaded.length > 0) {
-                  templateSource = loaded;
-                  setBatangTubuhs(loaded);
-                }
+      <PageHeader title="Anggaran vs Realisasi" detail={<>Bandingkan anggaran dengan transaksi per kode (Batang Tubuh) Tahun {tahunAktif}</>}>
+        <ReportPrintButton title={`Batang_Tubuh_${jenis}_${tahunAktif}`} />
+        <Button variant="outline" onClick={handleExport}>
+          <Download className="mr-2 h-4 w-4" /> Export Excel
+        </Button>
+        <Button disabled={isYearLocked || !canInput} onClick={async () => {
+          openImportPreview();
+        }}>
+          <Upload className="mr-2 h-4 w-4" /> Import
+        </Button>
+        <MenuLainnya>
+        <Button variant="ghost" className="justify-start" onClick={handleSyncFromMasterKode} disabled={isYearLocked || !canInput}>
+          <Layers3 className="mr-2 h-4 w-4" /> Sinkron Master
+        </Button>
+        <Button variant="ghost" className="justify-start" onClick={async () => {
+          const electronAPI = getBatangTubuhElectronAPI();
+          if (!electronAPI?.downloadBatangTubuhTemplate) {
+            toast.error('Fitur template tidak tersedia di mode ini.');
+            return;
+          }
+          try {
+            let templateSource = batangTubuhs;
+            if (electronAPI?.loadBatangTubuh) {
+              const loaded = await electronAPI.loadBatangTubuh();
+              if (Array.isArray(loaded) && loaded.length > 0) {
+                templateSource = loaded;
+                setBatangTubuhs(loaded);
               }
-              setTemplatePreviewText(csvSample(',', templateSource));
-              setTemplatePreviewFormat('xlsx');
-            } catch (e) {
-              console.error('Failed to preview JSON template', e);
-              setTemplatePreviewText(csvSample());
-              setTemplatePreviewFormat('xlsx');
             }
-            setTemplatePreviewOpen(true);
-          }}>
-            <FileSpreadsheet className="mr-2 h-4 w-4" /> Unduh Template
-          </Button>
-          <Button variant="ghost" className="justify-start text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" disabled={isYearLocked || !canInput} onClick={async () => {
-            if (isYearLocked) {
-              toast.error(`Tahun ${tahunAktif} terkunci. Buka kunci di Pengaturan untuk reset anggaran.`);
+            setTemplatePreviewText(csvSample(',', templateSource));
+            setTemplatePreviewFormat('xlsx');
+          } catch (e) {
+            console.error('Failed to preview JSON template', e);
+            setTemplatePreviewText(csvSample());
+            setTemplatePreviewFormat('xlsx');
+          }
+          setTemplatePreviewOpen(true);
+        }}>
+          <FileSpreadsheet className="mr-2 h-4 w-4" /> Unduh Template
+        </Button>
+        <Button variant="ghost" className="justify-start text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" disabled={isYearLocked || !canInput} onClick={async () => {
+          if (isYearLocked) {
+            toast.error(`Tahun ${tahunAktif} terkunci. Buka kunci di Pengaturan untuk reset anggaran.`);
+            return;
+          }
+          const shouldReset = await confirm({
+            title: 'Reset semua nilai dianggarkan?',
+            description: 'Semua nilai dianggarkan akan menjadi 0 dan pengaturan anggaran per tahun akan dihapus.',
+            confirmText: 'Reset Dianggarkan',
+            cancelText: 'Batal',
+            tone: 'danger',
+          });
+          if (!shouldReset) return;
+          const verified = await adminConfirm({
+            title: 'Verifikasi Admin',
+            description: 'Semua nilai dianggarkan akan direset ke 0. Masukkan password admin untuk melanjutkan.',
+            confirmText: 'Reset Dianggarkan',
+            tone: 'danger',
+          });
+          if (!verified) return;
+          const electronAPI = getBatangTubuhElectronAPI();
+          try {
+            // update store in-memory
+            try {
+              useStore.getState().resetAllDianggarkan();
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : 'Reset gagal.');
               return;
             }
-            const shouldReset = await confirm({
-              title: 'Reset semua nilai dianggarkan?',
-              description: 'Semua nilai dianggarkan akan menjadi 0 dan pengaturan anggaran per tahun akan dihapus.',
-              confirmText: 'Reset Dianggarkan',
-              cancelText: 'Batal',
-              tone: 'danger',
-            });
-            if (!shouldReset) return;
-            const verified = await adminConfirm({
-              title: 'Verifikasi Admin',
-              description: 'Semua nilai dianggarkan akan direset ke 0. Masukkan password admin untuk melanjutkan.',
-              confirmText: 'Reset Dianggarkan',
-              tone: 'danger',
-            });
-            if (!verified) return;
-            const electronAPI = getBatangTubuhElectronAPI();
-            try {
-              // update store in-memory
-              try {
-                useStore.getState().resetAllDianggarkan();
-              } catch (error) {
-                toast.error(error instanceof Error ? error.message : 'Reset gagal.');
+            const newData = useStore.getState().batangTubuhs;
+
+            if (electronAPI?.saveBatangTubuh) {
+              const res = await electronAPI.saveBatangTubuh(newData);
+              if (!res || res.success === false) {
+                console.error('Failed to save batangTubuh after reset', res);
+                toast.error('Reset gagal disimpan.', {
+                  description: res?.error || 'Unknown error',
+                });
                 return;
               }
-              const newData = useStore.getState().batangTubuhs;
-
-              if (electronAPI?.saveBatangTubuh) {
-                const res = await electronAPI.saveBatangTubuh(newData);
-                if (!res || res.success === false) {
-                  console.error('Failed to save batangTubuh after reset', res);
-                  toast.error('Reset gagal disimpan.', {
-                    description: res?.error || 'Unknown error',
-                  });
-                  return;
+              // reload from disk to ensure persisted state is in sync
+              if (electronAPI?.loadBatangTubuh) {
+                try {
+                  const loaded = await electronAPI.loadBatangTubuh();
+                  if (Array.isArray(loaded)) setBatangTubuhs(loaded);
+                } catch (e) {
+                  console.warn('Failed to reload batangTubuh after save', e);
                 }
-                // reload from disk to ensure persisted state is in sync
-                if (electronAPI?.loadBatangTubuh) {
-                  try {
-                    const loaded = await electronAPI.loadBatangTubuh();
-                    if (Array.isArray(loaded)) setBatangTubuhs(loaded);
-                  } catch (e) {
-                    console.warn('Failed to reload batangTubuh after save', e);
-                  }
-                }
-                toast.success('Semua dianggarkan telah direset dan disimpan.');
-              } else {
-                // running in browser / no IPC available: state already reset in-memory
-                toast.info('Semua dianggarkan telah direset di memori.', {
-                  description: 'Simpan tidak tersedia di mode ini.',
-                });
               }
-            } catch (e: unknown) {
-              console.error('Reset error', e);
-              toast.error('Gagal mereset.', {
-                description: e instanceof Error ? e.message : String(e),
+              toast.success('Semua dianggarkan telah direset dan disimpan.');
+            } else {
+              // running in browser / no IPC available: state already reset in-memory
+              toast.info('Semua dianggarkan telah direset di memori.', {
+                description: 'Simpan tidak tersedia di mode ini.',
               });
             }
-          }}>
-            <RotateCcw className="mr-2 h-4 w-4" /> Reset Semua Anggaran
-          </Button>
-          </MenuLainnya>
-        </div>
-      </div>
+          } catch (e: unknown) {
+            console.error('Reset error', e);
+            toast.error('Gagal mereset.', {
+              description: e instanceof Error ? e.message : String(e),
+            });
+          }
+        }}>
+          <RotateCcw className="mr-2 h-4 w-4" /> Reset Semua Anggaran
+        </Button>
+        </MenuLainnya>
+      </PageHeader>
 
       {isYearLocked && <YearLockedBanner tahun={tahunAktif} detail='Anggaran Batang Tubuh hanya bisa dilihat. Buka kunci dari Pengaturan jika perlu revisi.' />}
 
@@ -1155,50 +1137,10 @@ export function BatangTubuhPage() {
       </ReportPrintDocument>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm text-slate-500 dark:text-slate-400">Total Dianggarkan</p>
-                <p className="mt-2 text-xl font-bold text-blue-700 dark:text-blue-300">{formatCurrency(grandTotal.dianggarkan)}</p>
-              </div>
-              <Target className="h-5 w-5 text-blue-600" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm text-slate-500 dark:text-slate-400">Total Realisasi</p>
-                <p className="mt-2 text-xl font-bold text-emerald-700 dark:text-emerald-300">{formatCurrency(grandTotal.realisasi)}</p>
-              </div>
-              <Activity className="h-5 w-5 text-emerald-600" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm text-slate-500 dark:text-slate-400">Lebih / Kurang</p>
-                <p className={`mt-2 text-xl font-bold ${grandTotal.selisih >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
-                  {formatTargetVariance(grandTotal.selisih)}
-                </p>
-              </div>
-              <Scale className="h-5 w-5 text-slate-500" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-slate-500 dark:text-slate-400">Anggaran Terealisasi</p>
-            <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">{operationalSummary.realizationRate}%</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {operationalSummary.groups} kelompok, {operationalSummary.detailRows} kode
-            </p>
-          </CardContent>
-        </Card>
+        <StatCard title="Total Dianggarkan" value={formatCurrency(grandTotal.dianggarkan)} icon={<Target className='h-4 w-4' />} tone='info' />
+        <StatCard title="Total Realisasi" value={formatCurrency(grandTotal.realisasi)} icon={<Activity className='h-4 w-4' />} tone='good' />
+        <StatCard title="Lebih / Kurang" value={formatTargetVariance(grandTotal.selisih)} icon={<Scale className='h-4 w-4' />} tone={grandTotal.selisih >= 0 ? 'good' : 'bad'} />
+        <StatCard title="Anggaran Terealisasi" value={<>{operationalSummary.realizationRate}%</>} detail={<>{operationalSummary.groups} kelompok, {operationalSummary.detailRows} kode</>} />
       </div>
       <Dialog open={templatePreviewOpen} onOpenChange={(v) => setTemplatePreviewOpen(v)} draggable>
         <DialogHeader draggable>

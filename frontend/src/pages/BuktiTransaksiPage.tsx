@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays, CheckCircle2, Download, Eye, FileWarning, FolderOpen, Paperclip, Search, ShieldCheck } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Download, Eye, FileWarning, FolderOpen, Search, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStore } from '@/stores';
@@ -163,34 +165,24 @@ export function BuktiTransaksiPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <div className='flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-300'>
-            <Paperclip className='h-4 w-4' />
-            Audit Bukti
-          </div>
-          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Bukti Transaksi</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Pantau kelengkapan bukti transaksi Buku Kas Tahun {tahunAktif}.</p>
-        </div>
-        <div className='flex flex-wrap gap-2'>
-          <Button variant='outline' onClick={checkAttachmentFiles} disabled={isCheckingFiles || stats.totalAttachments === 0}>
-            <ShieldCheck className='mr-2 h-4 w-4' /> {isCheckingFiles ? 'Memeriksa...' : 'Cek File'}
-          </Button>
-          <Button variant='outline' onClick={exportIndex} disabled={filteredRows.length === 0}>
-            <Download className='mr-2 h-4 w-4' /> Export Indeks
-          </Button>
-          <Button onClick={() => { window.location.hash = '#/doorscrieft'; }}>
-            Buka Buku Kas
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Bukti Transaksi" detail={<>Pantau kelengkapan bukti transaksi Buku Kas Tahun {tahunAktif}.</>}>
+        <Button variant='outline' onClick={checkAttachmentFiles} disabled={isCheckingFiles || stats.totalAttachments === 0}>
+          <ShieldCheck className='mr-2 h-4 w-4' /> {isCheckingFiles ? 'Memeriksa...' : 'Cek File'}
+        </Button>
+        <Button variant='outline' onClick={exportIndex} disabled={filteredRows.length === 0}>
+          <Download className='mr-2 h-4 w-4' /> Export Indeks
+        </Button>
+        <Button onClick={() => { window.location.hash = '#/doorscrieft'; }}>
+          Buka Buku Kas
+        </Button>
+      </PageHeader>
 
       <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-5'>
-        <ProofMetric title='Transaksi' value={String(stats.totalRows)} detail={`Tahun ${tahunAktif}`} icon={<CalendarDays className='h-4 w-4' />} tone='neutral' />
-        <ProofMetric title='Dengan Bukti' value={String(stats.rowsWithProof)} detail={`${stats.totalAttachments} file lampiran`} icon={<CheckCircle2 className='h-4 w-4' />} tone='good' />
-        <ProofMetric title='Pengeluaran' value={String(stats.expenseRows)} detail='Baris pengeluaran' icon={<FileWarning className='h-4 w-4' />} tone='neutral' />
-        <ProofMetric title='Tanpa Bukti' value={String(stats.expenseRowsWithoutProof)} detail='Pengeluaran perlu bukti' icon={<FileWarning className='h-4 w-4' />} tone={stats.expenseRowsWithoutProof > 0 ? 'warn' : 'good'} />
-        <ProofMetric title='Kelengkapan' value={`${stats.completeness}%`} detail='Pengeluaran berbukti' icon={<ShieldCheck className='h-4 w-4' />} tone={stats.completeness >= 90 ? 'good' : stats.completeness >= 70 ? 'warn' : 'danger'} />
+        <StatCard title='Transaksi' value={String(stats.totalRows)} detail={`Tahun ${tahunAktif}`} icon={<CalendarDays className='h-4 w-4' />} tone='neutral' />
+        <StatCard title='Dengan Bukti' value={String(stats.rowsWithProof)} detail={`${stats.totalAttachments} file lampiran`} icon={<CheckCircle2 className='h-4 w-4' />} tone='good' />
+        <StatCard title='Pengeluaran' value={String(stats.expenseRows)} detail='Baris pengeluaran' icon={<FileWarning className='h-4 w-4' />} tone='neutral' />
+        <StatCard title='Tanpa Bukti' value={String(stats.expenseRowsWithoutProof)} detail='Pengeluaran perlu bukti' icon={<FileWarning className='h-4 w-4' />} tone={stats.expenseRowsWithoutProof > 0 ? 'warn' : 'good'} />
+        <StatCard title='Kelengkapan' value={`${stats.completeness}%`} detail='Pengeluaran berbukti' icon={<ShieldCheck className='h-4 w-4' />} tone={stats.completeness >= 90 ? 'good' : stats.completeness >= 70 ? 'warn' : 'bad'} />
       </div>
 
       <Card>
@@ -296,28 +288,5 @@ export function BuktiTransaksiPage() {
         </CardContent>
       </Card>
     </div>
-  );
-}
-
-function ProofMetric({ title, value, detail, icon, tone }: { title: string; value: string; detail: string; icon: React.ReactNode; tone: 'good' | 'warn' | 'danger' | 'neutral' }) {
-  const toneClass = {
-    good: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/25 dark:text-emerald-300',
-    warn: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/70 dark:bg-amber-950/25 dark:text-amber-300',
-    danger: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/70 dark:bg-rose-950/25 dark:text-rose-300',
-    neutral: 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
-  }[tone];
-  return (
-    <Card className={toneClass}>
-      <CardContent className='p-4'>
-        <div className='flex items-start justify-between gap-3'>
-          <div>
-            <p className='text-xs font-semibold uppercase opacity-80'>{title}</p>
-            <p className='mt-2 text-2xl font-bold'>{value}</p>
-          </div>
-          <span className='rounded-md bg-white/80 p-2 shadow-sm dark:bg-slate-950/70'>{icon}</span>
-        </div>
-        <p className='mt-2 text-xs opacity-80'>{detail}</p>
-      </CardContent>
-    </Card>
   );
 }

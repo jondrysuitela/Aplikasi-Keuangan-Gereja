@@ -105,6 +105,7 @@ const helpTopics: HelpTopic[] = [
       'Masukkan nominal penerimaan atau pengeluaran sesuai posisi transaksi.',
       'Cek kembali baris bertanda masalah sebelum menyimpan atau export.',
       'Kolom pencarian mencari di semua lembar tahun aktif: uraian, kode, nominal, atau tanggal seperti "25 maret". Klik nomor lembar untuk membukanya.',
+      'Pintasan di Buku Kas: Ctrl+T tambah data, Ctrl+F cari, Ctrl+Page Up/Page Down pindah lembar, Ctrl+S simpan, Ctrl+P print.',
     ],
   },
   {

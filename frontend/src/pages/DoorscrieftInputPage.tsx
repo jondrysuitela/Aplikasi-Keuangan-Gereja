@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useStore } from '@/stores';
 import { getLembarLabel, getOrderedLembarIds, getRowLembarId, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -416,6 +417,36 @@ export function DoorscrieftInputPage() {
     setActiveLembar(Math.max(0, Math.min(dateGroups.length - 1, idx)));
     setBarisDituju(barisId);
   };
+
+  // Dibuka dari halaman lain (misalnya Dashboard) langsung ke satu transaksi.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const barisDariAlamat = searchParams.get('baris');
+  useEffect(() => {
+    if (!barisDariAlamat) return;
+    const idx = dateGroups.findIndex(([, rows]) => rows.some((r) => r.id === barisDariAlamat));
+    if (idx >= 0) bukaLembar(idx, barisDariAlamat);
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [barisDariAlamat]);
+
+  // Tinggi bar atas berubah-ubah (mode pindah, layar sempit); judul kolom mengikuti.
+  // Kalau tabel tidak muat, tabelnya digulir ke samping dan judul kolom tidak menempel.
+  const barRef = useRef<HTMLDivElement>(null);
+  const bungkusTabelRef = useRef<HTMLDivElement>(null);
+  const [tinggiBar, setTinggiBar] = useState(100);
+  const [tabelMuat, setTabelMuat] = useState(true);
+  useEffect(() => {
+    const bar = barRef.current;
+    const bungkus = bungkusTabelRef.current;
+    const tabel = bungkus?.querySelector('table');
+    if (!bar || !bungkus || !tabel) return;
+    const pengamat = new ResizeObserver(() => {
+      setTinggiBar(bar.offsetHeight);
+      setTabelMuat(tabel.offsetWidth <= bungkus.clientWidth + 1);
+    });
+    [bar, bungkus, tabel].forEach((elemen) => pengamat.observe(elemen));
+    return () => pengamat.disconnect();
+  }, []);
 
   // Hanya baris yang sedang tampil di lembar aktif yang bisa ikut dipindahkan.
   const selectedMoveIds = useMemo(() => {
@@ -1476,8 +1507,6 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
 
   const goPrev = () => bukaLembar(activeLembar - 1);
   const goNext = () => bukaLembar(activeLembar + 1);
-  const goFirst = () => bukaLembar(0);
-  const goLast = () => bukaLembar(dateGroups.length - 1);
   const handleJumpLembar = (value: string) => {
     setJumpLembarValue(value);
     const trimmed = value.trim();
@@ -1486,6 +1515,31 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     if (!Number.isFinite(next)) return;
     bukaLembar(next - 1);
   };
+
+  // Pintasan keyboard halaman ini. Simpan (Ctrl+S) dan Print (Ctrl+P) sudah ada di menu aplikasi.
+  const cariInputRef = useRef<HTMLInputElement>(null);
+  const pintasanRef = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    pintasanRef.current = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (isOpen || document.querySelector('[role="dialog"]')) return;
+      const aksi: Record<string, () => void> = {
+        t: handleStartInputCurrentLembar,
+        f: () => { cariInputRef.current?.focus(); cariInputRef.current?.select(); },
+        pageup: () => { if (activeLembar > 0) goPrev(); },
+        pagedown: () => { if (activeLembar < dateGroups.length - 1) goNext(); },
+      };
+      const jalankan = aksi[event.key.toLowerCase()];
+      if (!jalankan) return;
+      event.preventDefault();
+      jalankan();
+    };
+  });
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => pintasanRef.current(event);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 
   const compactLembarIndexes = useMemo(() => {
     const total = dateGroups.length;
@@ -1553,7 +1607,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
   };
 
   return (
-    <div className='space-y-3'>
+    <div className='space-y-3' style={{ '--tinggi-bar': `${tinggiBar}px` } as React.CSSProperties}>
       {/* Title bar */}
       <div className='flex items-center justify-between'>
         <div className='flex items-center gap-3'>
@@ -1587,14 +1641,16 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
       {isYearLocked && <YearLockedBanner tahun={tahunAktif} />}
 
       {/* Search + Lembar nav — sticky on scroll */}
-      <div className='sticky top-0 z-20 bg-gray-50 dark:bg-slate-900 pt-1 -mx-1 px-1 space-y-2'>
+      <div ref={barRef} className='sticky top-16 z-20 -mx-1 space-y-2 bg-gray-50 px-1 py-2 dark:bg-slate-900'>
         {/* Search + Tambah Lembar */}
         <div className='flex flex-wrap items-center gap-2'>
           <div className='relative min-w-[260px] flex-1'>
             <Search className='absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400' />
             <Input
               placeholder={isMoveMode ? 'Cari di lembar ini...' : 'Cari di semua lembar: uraian, kode, nominal, atau tanggal...'}
+              ref={cariInputRef}
               aria-label='Cari transaksi'
+              title='Cari (Ctrl+F)'
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Escape') setSearch(''); }}
@@ -1615,7 +1671,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
           <Button variant='outline' size='sm' onClick={handleAddLembarLanjutan} disabled={isYearLocked || !canInput}>
             <Plus className='mr-1 h-3.5 w-3.5' /> Lembar
           </Button>
-          <Button size='sm' onClick={handleStartInputCurrentLembar} disabled={isYearLocked || !canInput}>
+          <Button size='sm' onClick={handleStartInputCurrentLembar} disabled={isYearLocked || !canInput} title='Tambah data (Ctrl+T)'>
             <Plus className='mr-1 h-3.5 w-3.5' /> Tambah Data
           </Button>
           <Button variant='outline' size='sm' onClick={handleImportExcel} disabled={isImporting || isYearLocked || !canImport}>
@@ -1625,44 +1681,12 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
 
         {/* Lembar navigation */}
         {dateGroups.length > 0 && (
-          <div className='space-y-2 rounded-lg border bg-white px-4 py-2 dark:border-slate-700 dark:bg-slate-800'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <span className='text-sm font-semibold text-slate-700 dark:text-slate-200'>
-                Tahun {tahunAktif}
-              </span>
-              <Button variant='outline' size='sm' onClick={goFirst} disabled={activeLembar === 0}>
-                Awal
-              </Button>
-              <Button variant='ghost' size='icon' onClick={goPrev} disabled={activeLembar === 0}>
+          <div className='space-y-2 rounded-lg border bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-800'>
+            <div className='flex flex-wrap items-center gap-x-3 gap-y-2'>
+              <div className='flex flex-wrap items-center gap-1'>
+              <Button variant='ghost' size='icon' className='h-8 w-8' onClick={goPrev} disabled={activeLembar === 0} title='Lembar sebelumnya (Ctrl+Page Up)' aria-label='Lembar sebelumnya'>
                 <ChevronLeft className='h-4 w-4' />
               </Button>
-              <Button variant='ghost' size='icon' onClick={goNext} disabled={activeLembar >= dateGroups.length - 1}>
-                <ChevronRight className='h-4 w-4' />
-              </Button>
-              <Button variant='outline' size='sm' onClick={goLast} disabled={activeLembar >= dateGroups.length - 1}>
-                Akhir
-              </Button>
-              <label className='ml-auto flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400'>
-                Lembar ke
-                <input
-                  type='number'
-                  min={1}
-                  max={dateGroups.length}
-                  value={jumpLembarValue}
-                  onChange={(event) => handleJumpLembar(event.target.value)}
-                  className='h-8 w-20 rounded-md border border-slate-300 bg-white px-2 text-center text-sm font-semibold text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
-                />
-              </label>
-              <span className='text-xs text-slate-500 dark:text-slate-400'>dari {dateGroups.length}</span>
-              <Button variant='outline' size='sm' onClick={handleExportExcel}>
-                <Download className='mr-1 h-3.5 w-3.5' /> Export Excel
-              </Button>
-              <Button variant='outline' size='sm' onClick={() => { setSearch(''); setIsPrintDialogOpen(true); }}>
-                <Printer className='mr-1 h-3.5 w-3.5' /> Print
-              </Button>
-            </div>
-
-            <div className='flex flex-wrap items-center gap-1'>
               {compactLembarIndexes.map((idx, position) => {
                 const [lembarId] = dateGroups[idx];
                 const label = getLembarLabel(doorscrieftLembars, lembarId, tahunAktif, idx);
@@ -1699,25 +1723,45 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                   </div>
                 );
               })}
+              <Button variant='ghost' size='icon' className='h-8 w-8' onClick={goNext} disabled={activeLembar >= dateGroups.length - 1} title='Lembar berikutnya (Ctrl+Page Down)' aria-label='Lembar berikutnya'>
+                <ChevronRight className='h-4 w-4' />
+              </Button>
+              </div>
+              <label className='flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400'>
+                Lembar ke
+                <input
+                  type='number'
+                  min={1}
+                  max={dateGroups.length}
+                  value={jumpLembarValue}
+                  onChange={(event) => handleJumpLembar(event.target.value)}
+                  className='h-8 w-16 rounded-md border border-slate-300 bg-white px-2 text-center text-sm font-semibold text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-600 dark:bg-slate-700 dark:text-white'
+                />
+                dari {dateGroups.length}
+              </label>
+              <div className='ml-auto flex items-center gap-1'>
+                <Button
+                  variant={isMoveMode ? 'default' : 'ghost'}
+                  size='sm'
+                  className='h-8'
+                  aria-pressed={isMoveMode}
+                  disabled={isYearLocked || !canInput || dateGroups.length < 2}
+                  onClick={() => (isMoveMode ? resetMoveMode() : setIsMoveMode(true))}
+                  title={dateGroups.length < 2 ? 'Butuh minimal dua lembar' : 'Pindahkan data yang salah lembar'}
+                >
+                  <ArrowRightLeft className='mr-1 h-3.5 w-3.5' /> {isMoveMode ? 'Selesai Pindah' : 'Pindah Lembar'}
+                </Button>
+                <Button variant='ghost' size='sm' className='h-8' onClick={handleExportExcel} title='Export ke Excel'>
+                  <Download className='mr-1 h-3.5 w-3.5' /> Export
+                </Button>
+                <Button variant='ghost' size='sm' className='h-8' data-report-print-button='true' onClick={() => { setSearch(''); setIsPrintDialogOpen(true); }} title='Print lembar ini (Ctrl+P)'>
+                  <Printer className='mr-1 h-3.5 w-3.5' /> Print
+                </Button>
+              </div>
             </div>
 
-            <div className='flex flex-wrap items-center gap-3 border-t pt-2 dark:border-slate-700'>
-              <button
-                type='button'
-                role='switch'
-                aria-checked={isMoveMode}
-                disabled={isYearLocked || !canInput || dateGroups.length < 2}
-                onClick={() => (isMoveMode ? resetMoveMode() : setIsMoveMode(true))}
-                title={dateGroups.length < 2 ? 'Butuh minimal dua lembar' : 'Pindahkan data yang salah lembar'}
-                className='flex h-8 items-center gap-2 text-sm font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-200'
-              >
-                <span className={`relative h-5 w-9 rounded-full transition-colors ${isMoveMode ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-600'}`}>
-                  <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${isMoveMode ? 'translate-x-4' : ''}`} />
-                </span>
-                Pindah Lembar
-              </button>
-              {isMoveMode && (
-                <>
+            {isMoveMode && (
+              <div className='flex flex-wrap items-center gap-3 border-t pt-2 dark:border-slate-700'>
                   <span className='text-xs text-slate-500 dark:text-slate-400'>
                     {selectedMoveIds.size === 0 ? 'Centang data yang salah lembar' : `${selectedMoveIds.size} data dipilih`}
                   </span>
@@ -1743,9 +1787,8 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                   >
                     <ArrowRightLeft className='mr-1 h-3.5 w-3.5' /> Pindahkan
                   </Button>
-                </>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -2000,9 +2043,10 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
           )}
         </CardHeader>
         <CardContent>
-          <div className='overflow-x-auto'>
-            <table className='w-full text-sm border-collapse'>
-              <thead>
+          {/* Pembungkus yang bisa digulir membuat judul kolom tidak bisa menempel, jadi hanya dipakai saat perlu. */}
+          <div ref={bungkusTabelRef} className={tabelMuat ? undefined : 'overflow-x-auto'}>
+            <table className='tabel-buku-kas w-full text-sm border-collapse'>
+              <thead className={tabelMuat ? 'sticky top-[calc(4rem+var(--tinggi-bar)-1px)] z-10 [&_th]:shadow-[inset_0_-1px_0_rgb(148_163_184)] print:static' : ''}>
                 <tr className='border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-700'>
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-16 dark:text-white'>
                     {isMoveMode && filteredRows.length > 0 && (
@@ -2019,12 +2063,12 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                   {cariSemuaLembar && (
                     <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-20 dark:text-white'>Lembar</th>
                   )}
-                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-36 dark:text-white'>Tanggal</th>
+                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-36 dark:text-white kolom-tanggal'>Tanggal</th>
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-left font-semibold text-xs dark:text-white'>Uraian</th>
-                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-32 dark:text-white'>Kode Anggaran</th>
-                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-right font-semibold text-xs w-28 dark:text-white'>Penerimaan</th>
-                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-right font-semibold text-xs w-28 dark:text-white'>Pengeluaran</th>
-                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-36 print-hidden dark:text-white'>Bukti</th>
+                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-32 dark:text-white kolom-angka'>Kode Anggaran</th>
+                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-right font-semibold text-xs w-28 dark:text-white kolom-angka'>Penerimaan</th>
+                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-right font-semibold text-xs w-28 dark:text-white kolom-angka'>Pengeluaran</th>
+                  <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-36 print-hidden dark:text-white kolom-bukti'>Bukti</th>
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-left font-semibold text-xs w-20 print-hidden dark:text-white'>Aksi</th>
                 </tr>
               </thead>
@@ -2086,7 +2130,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                             </button>
                           </td>
                         )}
-                        <td className='px-3 py-2 border-r dark:border-slate-600 whitespace-nowrap w-36 text-xs text-center'>
+                        <td className='px-3 py-2 border-r dark:border-slate-600 whitespace-nowrap w-36 text-xs text-center kolom-tanggal'>
                           {formatDateDisplay(r.tanggal)}
                         </td>
                         <td className='px-3 py-2 border-r dark:border-slate-600 text-xs'>{r.uraian}</td>
@@ -2107,7 +2151,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                                 disabled={!canAttachProof || isYearLocked}
                                 onClick={() => handleAddAttachment(r)}
                               >
-                                <Paperclip className='mr-1 h-3.5 w-3.5' /> Tambah
+                                <Paperclip className='h-3.5 w-3.5 xl:mr-1' /> <span className='max-xl:sr-only'>Tambah</span>
                               </Button>
                             ) : (
                               <>

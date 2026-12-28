@@ -1,6 +1,7 @@
 import { useMemo, useState, useCallback } from "react";
 import { useStore } from "@/stores";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from '@/components/PageHeader';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -174,12 +175,7 @@ export function RekonKlasisPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Laporan ke Klasis</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Rekon Klasis Tahun Anggaran {tahunAktif}: realisasi per bulan dan setoran yang jadi tanggungan jemaat</p>
-        </div>
-      </div>
+      <PageHeader title="Laporan ke Klasis" detail={<>Rekon Klasis Tahun Anggaran {tahunAktif}: realisasi per bulan dan setoran yang jadi tanggungan jemaat</>} />
 
       {/* Penetapan APB-G */}
       <Card>

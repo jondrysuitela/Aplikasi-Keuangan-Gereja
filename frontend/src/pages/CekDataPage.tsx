@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, CalendarX, CheckCircle2, Database, Download, FileWarning, Info, ListChecks, Search, ShieldCheck } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { useStore } from '@/stores';
 import { cn, formatCurrency } from '@/lib/utils';
@@ -186,30 +188,18 @@ export function CekDataPage() {
 
   return (
     <div className='space-y-5'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <p className='text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400'>Quality Control</p>
-          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Cek Data</h1>
-          <p className='text-slate-500 dark:text-slate-400'>
-            Audit transaksi Buku Kas sebelum laporan dan export Excel Tahun {tahunAktif}.
-          </p>
-        </div>
-        <div className='flex flex-wrap items-center gap-2'>
-          <Button variant='outline' onClick={handleExportIssues} disabled={issues.length === 0}>
-            <Download className='mr-2 h-4 w-4' />
-            Export Hasil Cek
-          </Button>
-          <Button variant='outline' onClick={() => { window.location.hash = '#/doorscrieft'; }}>
-            Buka Buku Kas
-          </Button>
-          <Button variant='outline' onClick={() => { window.location.hash = '#/laporan'; }}>
-            Lihat Laporan
-          </Button>
-          <Button onClick={() => { window.location.hash = '#/doorscrieft'; }}>
-            Perbaiki Data
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Cek Data" detail={<>Audit transaksi Buku Kas sebelum laporan dan export Excel Tahun {tahunAktif}.</>}>
+        <Button variant='outline' onClick={handleExportIssues} disabled={issues.length === 0}>
+          <Download className='mr-2 h-4 w-4' />
+          Export Hasil Cek
+        </Button>
+        <Button variant='outline' onClick={() => { window.location.hash = '#/laporan'; }}>
+          Lihat Laporan
+        </Button>
+        <Button onClick={() => { window.location.hash = '#/doorscrieft'; }}>
+          Perbaiki Data
+        </Button>
+      </PageHeader>
 
       <Card className={cn(
         'border-l-4',
@@ -244,10 +234,10 @@ export function CekDataPage() {
       </Card>
 
       <div className='grid gap-4 md:grid-cols-4'>
-        <AuditMetric title={`Transaksi ${tahunAktif}`} value={String(activeYearRows.length)} detail={`${auditInsights.validRows} baris tanpa error`} icon={<ListChecks className='h-4 w-4' />} tone='neutral' />
-        <AuditMetric title='Error' value={String(issueCounts.error)} detail={`${auditInsights.unknownCodes} kode tidak dikenal`} icon={<AlertTriangle className='h-4 w-4' />} tone={issueCounts.error > 0 ? 'danger' : 'good'} />
-        <AuditMetric title='Peringatan' value={String(issueCounts.warning)} detail={`${auditInsights.outsideYear} tanggal luar tahun`} icon={<FileWarning className='h-4 w-4' />} tone={issueCounts.warning > 0 ? 'warn' : 'good'} />
-        <AuditMetric title='Saldo Tahun Aktif' value={formatCurrency(totalPenerimaan - totalPengeluaran)} detail={`${auditInsights.conflictingNominal + auditInsights.emptyNominal + auditInsights.negativeNominal} isu nominal, ${auditInsights.missingAttachment} tanpa bukti`} icon={<Database className='h-4 w-4' />} tone='neutral' />
+        <StatCard title={`Transaksi ${tahunAktif}`} value={String(activeYearRows.length)} detail={`${auditInsights.validRows} baris tanpa error`} icon={<ListChecks className='h-4 w-4' />} tone='neutral' />
+        <StatCard title='Error' value={String(issueCounts.error)} detail={`${auditInsights.unknownCodes} kode tidak dikenal`} icon={<AlertTriangle className='h-4 w-4' />} tone={issueCounts.error > 0 ? 'bad' : 'good'} />
+        <StatCard title='Peringatan' value={String(issueCounts.warning)} detail={`${auditInsights.outsideYear} tanggal luar tahun`} icon={<FileWarning className='h-4 w-4' />} tone={issueCounts.warning > 0 ? 'warn' : 'good'} />
+        <StatCard title='Saldo Tahun Aktif' value={formatCurrency(totalPenerimaan - totalPengeluaran)} detail={`${auditInsights.conflictingNominal + auditInsights.emptyNominal + auditInsights.negativeNominal} isu nominal, ${auditInsights.missingAttachment} tanpa bukti`} icon={<Database className='h-4 w-4' />} tone='neutral' />
       </div>
 
       <div className='grid gap-3 md:grid-cols-3'>
@@ -362,45 +352,6 @@ export function CekDataPage() {
   );
 }
 
-function AuditMetric({
-  title,
-  value,
-  detail,
-  icon,
-  tone,
-}: {
-  title: string;
-  value: string;
-  detail: string;
-  icon: ReactNode;
-  tone: 'neutral' | 'good' | 'warn' | 'danger';
-}) {
-  return (
-    <Card className={cn(
-      tone === 'danger' && 'border-red-300 dark:border-red-900',
-      tone === 'warn' && 'border-amber-300 dark:border-amber-900',
-      tone === 'good' && 'border-green-300 dark:border-green-900',
-    )}>
-      <CardContent className='flex items-start justify-between gap-3 pt-6'>
-        <div>
-          <p className='text-sm text-slate-500'>{title}</p>
-          <p className={cn(
-            'mt-2 text-xl font-bold text-slate-900 dark:text-white',
-            tone === 'danger' && 'text-red-600 dark:text-red-400',
-            tone === 'warn' && 'text-amber-600 dark:text-amber-400',
-            tone === 'good' && 'text-green-600 dark:text-green-400',
-          )}>
-            {value}
-          </p>
-          <p className='mt-1 text-xs text-slate-500 dark:text-slate-400'>{detail}</p>
-        </div>
-        <div className='rounded-md bg-slate-100 p-2 text-slate-600 dark:bg-slate-800 dark:text-slate-300'>
-          {icon}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
 
 function InsightPill({
   icon,

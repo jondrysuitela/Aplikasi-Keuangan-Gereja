@@ -11,7 +11,7 @@ import { RINCIAN_PATHS } from '@/lib/rincianPaths';
 import { getReleaseNote } from '@/lib/releaseNotes';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
-import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import {
   LayoutDashboard,
@@ -22,6 +22,8 @@ import {
   Settings,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   X,
   Calendar,
   Users,
@@ -97,6 +99,8 @@ const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
 ];
 
 const SUB_SEKSI_MIGRATED_KEY = 'keuangan-gereja-sub-seksi-ikut-project';
+const SIDEBAR_KEY = 'keuangan-gereja-sidebar';
+const LAYAR_LEBAR = '(min-width: 1280px)';
 const UPDATE_SEEN_KEY_PREFIX = 'keuangan-gereja-update-seen';
 
 function getProjectFileName(projectPath?: string | null) {
@@ -118,9 +122,32 @@ function formatSavedAt(value?: Date | string | null) {
   })}`;
 }
 
+/** Sidebar otomatis ringkas di layar sempit, kecuali pengguna sudah memilih sendiri. */
+function useSidebarRingkas() {
+  const [pilihan, setPilihan] = useState(() => localStorage.getItem(SIDEBAR_KEY));
+  const [layarLebar, setLayarLebar] = useState(() => window.matchMedia(LAYAR_LEBAR).matches);
+  useEffect(() => {
+    const media = window.matchMedia(LAYAR_LEBAR);
+    const onChange = () => setLayarLebar(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+  const ringkas = pilihan ? pilihan === 'ringkas' : !layarLebar;
+  const gantiSidebar = () => {
+    const baru = ringkas ? 'lebar' : 'ringkas';
+    localStorage.setItem(SIDEBAR_KEY, baru);
+    setPilihan(baru);
+  };
+  return { ringkas, gantiSidebar };
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { ringkas, gantiSidebar } = useSidebarRingkas();
   const location = useLocation();
+  // Pindah tab di Rincian Transaksi tetap satu halaman, jadi tidak perlu dimuat ulang.
+  const kunciHalaman = RINCIAN_PATHS.includes(location.pathname) ? 'rincian' : location.pathname;
+  useEffect(() => { window.scrollTo(0, 0); }, [kunciHalaman]);
   const {
     user,
     logout,
@@ -670,7 +697,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className='min-h-screen bg-gray-50'>
+    <div className='min-h-screen bg-gray-50' style={{ '--lebar-sidebar': ringkas ? '4rem' : '16rem' } as CSSProperties}>
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div 
@@ -681,13 +708,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Sidebar */}
       <aside className={cn(
-        'fixed inset-y-0 left-0 z-50 flex w-64 transform flex-col bg-slate-900 transition-transform duration-300 lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-50 flex w-64 transform flex-col bg-slate-900 transition-[transform,width] duration-200 lg:translate-x-0',
+        ringkas && 'lg:w-16',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       )}>
-        <div className='flex h-16 items-center justify-between px-4 border-b border-slate-800'>
-          <div className='flex items-center gap-3'>
-            <img src={churchLogoUrl} alt="GPM" className="w-10 h-10" />
-            <div>
+        <div className={cn('flex h-16 shrink-0 items-center justify-between border-b border-slate-800 px-4', ringkas && 'lg:justify-center lg:px-2')}>
+          <div className='flex min-w-0 items-center gap-3'>
+            <img src={churchLogoUrl} alt="GPM" className="h-10 w-10 shrink-0" />
+            <div className={cn('min-w-0', ringkas && 'lg:hidden')}>
               <h1 className='text-sm font-bold text-white leading-tight'>{appName}</h1>
               <p className='text-xs text-slate-400 leading-tight'>{appSubtitle}</p>
             </div>
@@ -700,45 +728,35 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <div className='border-b border-slate-800 p-3'>
-          <div className='flex items-center gap-3 text-white'>
-            <div className='w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-semibold'>
-              {user?.name?.charAt(0) || 'A'}
-            </div>
-            <div>
-              <p className='font-medium'>{user?.name || 'Administrator'}</p>
-              <p className='text-xs text-slate-400 capitalize'>{user?.role || 'admin'}</p>
-            </div>
-          </div>
-        </div>
-
-        <nav className='flex-1 overflow-y-auto px-3 py-3'>
+        <nav aria-label='Menu utama' className={cn('menu-samping flex-1 overflow-y-auto overflow-x-hidden px-3 py-2', ringkas && 'lg:px-2')}>
           {navigationGroups.map((group) => {
             const items = group.items.filter((item) => (
               (!item.adminOnly || canSettings) && (!item.permission || can(userRole, item.permission))
             ));
             if (items.length === 0) return null;
             return (
-              <div key={group.label} className='mb-2'>
-                <p className='px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500'>{group.label}</p>
+              <div key={group.label} className={cn('mb-1.5', ringkas && 'lg:mb-1 lg:border-b lg:border-slate-800 lg:pb-1 lg:last:border-b-0')}>
+                <p className={cn('px-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400', ringkas && 'lg:hidden')}>{group.label}</p>
                 {items.map((item) => {
                   const isActive = (item.paths || [item.href]).includes(location.pathname);
                   return (
                     <Link
                       key={item.href}
                       to={item.href}
-                      title={item.hint}
+                      title={ringkas ? (item.hint ? `${item.name} (${item.hint})` : item.name) : item.hint}
+                      aria-label={item.name}
                       aria-current={isActive ? 'page' : undefined}
                       onClick={() => setSidebarOpen(false)}
                       className={cn(
-                        'my-0.5 flex items-center gap-3 rounded-lg px-3 py-1 text-sm font-medium transition-colors',
+                        'my-px flex h-7 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',
+                        ringkas && 'lg:justify-center lg:px-0',
                         isActive
                           ? 'bg-blue-600 text-white'
                           : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                       )}
                     >
-                      <item.icon size={18} />
-                      {item.name}
+                      <item.icon size={18} className='shrink-0' />
+                      <span className={cn('truncate', ringkas && 'lg:hidden')}>{item.name}</span>
                     </Link>
                   );
                 })}
@@ -747,23 +765,31 @@ export function Layout({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className='shrink-0 border-t border-slate-800 p-3'>
-          <Button
-            variant='ghost'
-            className='w-full justify-start text-slate-300 hover:text-white hover:bg-slate-800'
+        <div className={cn('flex shrink-0 items-center gap-3 border-t border-slate-800 p-3', ringkas && 'lg:flex-col lg:gap-2 lg:px-2')}>
+          <div
+            className='flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white'
+            title={`${user?.name || 'Administrator'} (${user?.role || 'admin'})`}
+          >
+            {user?.name?.charAt(0) || 'A'}
+          </div>
+          <div className={cn('min-w-0 flex-1', ringkas && 'lg:hidden')}>
+            <p className='truncate text-sm font-medium text-white'>{user?.name || 'Administrator'}</p>
+            <p className='text-xs capitalize text-slate-400'>{user?.role || 'admin'}</p>
+          </div>
+          <button
+            type='button'
+            title='Keluar'
+            aria-label='Keluar'
+            className='flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-300 transition-colors hover:bg-slate-800 hover:text-white'
             onClick={handleLogout}
           >
-            <LogOut size={20} className='mr-3' />
-            Keluar
-          </Button>
-          <div className='mt-3 text-center text-xs text-slate-500'>
-            <p>v{appVersion} — Jondry Suitela</p>
-          </div>
+            <LogOut size={18} />
+          </button>
         </div>
       </aside>
 
       {/* Main content */}
-      <div className='lg:pl-64 bg-gray-50 dark:bg-slate-900 min-h-screen transition-colors'>
+      <div className={cn('min-h-screen bg-gray-50 transition-[padding] duration-200 dark:bg-slate-900', ringkas ? 'lg:pl-16' : 'lg:pl-64')}>
         {/* Top bar */}
         <header className='sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-white dark:bg-slate-800 dark:border-slate-700 dark:text-white px-4 sm:px-6 lg:px-8'>
           <button
@@ -771,6 +797,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
             onClick={() => setSidebarOpen(true)}
           >
             <Menu size={24} />
+          </button>
+          <button
+            type='button'
+            className='hidden h-9 w-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white lg:flex'
+            onClick={gantiSidebar}
+            title={ringkas ? 'Lebarkan menu' : 'Kecilkan menu'}
+            aria-label={ringkas ? 'Lebarkan menu' : 'Kecilkan menu'}
+            aria-expanded={!ringkas}
+          >
+            {ringkas ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
 
           <div className='flex items-center gap-2'>
@@ -800,7 +836,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               variant='outline'
               onClick={() => handleSaveProject(false)}
               disabled={!canInput}
-              title='Simpan project'
+              title='Simpan project (Ctrl+S)'
             >
               Simpan
             </Button>
@@ -809,7 +845,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               variant='outline'
               onClick={handleBackupProject}
               disabled={!canBackup}
-              title='Buat backup project'
+              title='Buat backup project (Ctrl+B)'
             >
               Backup
             </Button>
@@ -819,10 +855,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         {/* Page content */}
         <main className='p-4 pb-16 sm:p-6 sm:pb-16 lg:p-8 lg:pb-16 text-slate-900 dark:text-slate-100'>
-          {children}
+          <div key={kunciHalaman} className='halaman-masuk'>{children}</div>
         </main>
 
-        <footer className='fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 lg:left-64'>
+        <footer className={cn('fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300', ringkas ? 'lg:left-16' : 'lg:left-64')}>
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <div className='flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1'>
               <span className='flex items-center gap-1.5'>
@@ -842,7 +878,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <span className={cn('h-2 w-2 rounded-full', hasUnsavedChanges ? 'bg-amber-500' : 'bg-green-600')} />
                 {saveStatusText}
               </span>
-              <span>v{appVersion}</span>
+              <span>v{appVersion} — Jondry Suitela</span>
             </div>
           </div>
         </footer>

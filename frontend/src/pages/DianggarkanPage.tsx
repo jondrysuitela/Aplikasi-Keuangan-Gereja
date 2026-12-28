@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { Calculator, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Download, Pencil, Plus, Search, Target, Trash2, WalletCards, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Download, Pencil, Plus, Search, Target, Trash2, WalletCards, X } from 'lucide-react';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
 import { generateId, formatCurrency } from '@/lib/utils';
 import { can } from '@/lib/permissions';
 import { hitungDariKeterangan, hitungKolomJumlah, rapikanNominalKeterangan } from '@/lib/budgetFormula';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -422,14 +424,7 @@ export function DianggarkanPage() {
   if (batangTubuhs.length === 0) {
     return (
       <div className="space-y-6">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium text-blue-700 dark:text-blue-300">
-            <Calculator className="h-4 w-4" />
-            Input Anggaran
-          </div>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Susun Anggaran</h1>
-          <p className="text-slate-500 dark:text-slate-400">Isi program dan rincian anggaran per kode anggaran.</p>
-        </div>
+        <PageHeader title="Susun Anggaran" detail="Isi program dan rincian anggaran per kode anggaran." />
         <Card>
           <CardContent className="p-6">
             <AppStateMessage
@@ -447,54 +442,12 @@ export function DianggarkanPage() {
   return (
     <>
       <div className="space-y-6">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-medium text-blue-700 dark:text-blue-300">
-              <Calculator className="h-4 w-4" />
-              Input Anggaran
-            </div>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Susun Anggaran</h1>
-            <p className="text-slate-500 dark:text-slate-400">Kelola program dan rincian anggaran Tahun {tahunAktif}. Hasilnya langsung tampil di Anggaran vs Realisasi.</p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-md border border-blue-200 bg-blue-50 p-4 shadow-sm dark:border-blue-900/70 dark:bg-blue-950/25">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase text-blue-700 dark:text-blue-300">Total {jenis === 'pendapatan' ? 'Pendapatan' : 'Pengeluaran'}</p>
-                  <p className="mt-2 text-xl font-bold text-blue-950 dark:text-blue-100">{formatCurrency(summary.total)}</p>
-                </div>
-                <span className="rounded-md bg-white p-2 text-blue-700 shadow-sm dark:bg-slate-950 dark:text-blue-300">
-                  <WalletCards className="h-4 w-4" />
-                </span>
-              </div>
-            </div>
-            <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 shadow-sm dark:border-emerald-900/70 dark:bg-emerald-950/25">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase text-emerald-700 dark:text-emerald-300">Kode {jenis === 'pendapatan' ? 'Pendapatan' : 'Pengeluaran'} Terisi</p>
-                  <p className="mt-2 text-xl font-bold text-emerald-950 dark:text-emerald-100">{summary.filledRows}</p>
-                </div>
-                <span className="rounded-md bg-white p-2 text-emerald-700 shadow-sm dark:bg-slate-950 dark:text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4" />
-                </span>
-              </div>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white dark:bg-slate-900">
-                <div className="h-full rounded-full bg-emerald-600" style={{ width: `${summary.completionPct}%` }} />
-              </div>
-            </div>
-            <div className="rounded-md border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Total Kode {jenis === 'pendapatan' ? 'Pendapatan' : 'Pengeluaran'}</p>
-                  <p className="mt-2 text-xl font-bold text-slate-950 dark:text-white">{summary.detailRows}</p>
-                </div>
-                <span className="rounded-md bg-slate-100 p-2 text-slate-700 dark:bg-slate-950 dark:text-slate-300">
-                  <ClipboardList className="h-4 w-4" />
-                </span>
-              </div>
-              <p className="mt-3 text-xs font-medium text-slate-500 dark:text-slate-400">{summary.completionPct}% kode sudah punya anggaran</p>
-            </div>
-          </div>
+        <PageHeader title="Susun Anggaran" detail={`Kelola program dan rincian anggaran Tahun ${tahunAktif}. Hasilnya langsung tampil di Anggaran vs Realisasi.`} />
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <StatCard title={`Total ${jenis === 'pendapatan' ? 'Pendapatan' : 'Pengeluaran'}`} value={formatCurrency(summary.total)} icon={<WalletCards className="h-4 w-4" />} tone="info" />
+          <StatCard title="Kode Terisi" value={summary.filledRows} detail={`${summary.completionPct}% kode sudah punya anggaran`} progress={summary.completionPct} icon={<CheckCircle2 className="h-4 w-4" />} tone="good" />
+          <StatCard title={`Total Kode ${jenis === 'pendapatan' ? 'Pendapatan' : 'Pengeluaran'}`} value={summary.detailRows} icon={<ClipboardList className="h-4 w-4" />} />
         </div>
 
         {isYearLocked && <YearLockedBanner tahun={tahunAktif} detail="Data dianggarkan hanya bisa dilihat. Buka kunci dari Pengaturan jika perlu revisi." />}

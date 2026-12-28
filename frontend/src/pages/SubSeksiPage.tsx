@@ -1,6 +1,8 @@
 import { useMemo, useState, useCallback } from 'react';
 import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -322,28 +324,18 @@ export function SubSeksiPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <div className='flex items-center gap-2 text-sm font-medium text-sky-700 dark:text-sky-300'>
-            <Layers3 className='h-4 w-4' />
-            Struktur Sub Seksi
-          </div>
-          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Sub Seksi</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Pantau transaksi berdasarkan kelompok Sub Seksi Tahun {tahunAktif}</p>
-        </div>
-        <div className='flex flex-wrap gap-2'>
-          <ReportPrintButton title={`Sub_Seksi_${jenis}_${tahunAktif}`} />
-          <Button variant='outline' disabled={!canInput} onClick={handleSyncFromMasterKode}>
-            <Layers3 className='mr-2 h-4 w-4' /> Sinkron Master
-          </Button>
-          <Button variant='outline' onClick={handleExportExcel}>
-            <Download className='mr-2 h-4 w-4' /> Export Excel
-          </Button>
-          <Button disabled={!canInput} onClick={() => { setFormMaster({ nama: '', kode: '' }); setEditingId(null); setIsOpen(true); }}>
-            <Plus className='mr-2 h-4 w-4' /> Tambah
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Sub Seksi" detail={<>Pantau transaksi berdasarkan kelompok Sub Seksi Tahun {tahunAktif}</>}>
+        <ReportPrintButton title={`Sub_Seksi_${jenis}_${tahunAktif}`} />
+        <Button variant='outline' disabled={!canInput} onClick={handleSyncFromMasterKode}>
+          <Layers3 className='mr-2 h-4 w-4' /> Sinkron Master
+        </Button>
+        <Button variant='outline' onClick={handleExportExcel}>
+          <Download className='mr-2 h-4 w-4' /> Export Excel
+        </Button>
+        <Button disabled={!canInput} onClick={() => { setFormMaster({ nama: '', kode: '' }); setEditingId(null); setIsOpen(true); }}>
+          <Plus className='mr-2 h-4 w-4' /> Tambah
+        </Button>
+      </PageHeader>
 
       <ReportPrintDocument
         title='SUB SEKSI'
@@ -392,30 +384,10 @@ export function SubSeksiPage() {
       </ReportPrintDocument>
 
       <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-4'>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Total Penerimaan</p>
-            <p className='mt-2 text-xl font-bold text-emerald-700 dark:text-emerald-300'>{formatCurrency(summary.tr)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Total Pengeluaran</p>
-            <p className='mt-2 text-xl font-bold text-rose-700 dark:text-rose-300'>{formatCurrency(summary.tk)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Transaksi</p>
-            <p className='mt-2 text-xl font-bold text-slate-900 dark:text-white'>{summary.count}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Node Struktur</p>
-            <p className='mt-2 text-xl font-bold text-slate-900 dark:text-white'>{summary.nodeCount}</p>
-          </CardContent>
-        </Card>
+        <StatCard title="Total Penerimaan" value={formatCurrency(summary.tr)} tone='good' />
+        <StatCard title="Total Pengeluaran" value={formatCurrency(summary.tk)} tone='bad' />
+        <StatCard title="Transaksi" value={summary.count} />
+        <StatCard title="Node Struktur" value={summary.nodeCount} />
       </div>
 
       <div className='grid min-h-0 gap-4 xl:grid-cols-[440px_minmax(0,1fr)]'>

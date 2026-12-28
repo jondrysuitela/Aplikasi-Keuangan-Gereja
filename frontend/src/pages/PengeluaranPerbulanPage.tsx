@@ -2,8 +2,10 @@ import { useSearchParams } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
 import { formatCurrency, getLatestFilledMonth } from '@/lib/utils';
-import { ArrowDownCircle, CalendarDays, FileText, Search } from 'lucide-react';
+import { CalendarDays, FileText, Search } from 'lucide-react';
 import type { DoorscrieftRowInput } from '@/types';
 import { ReportPrintButton, ReportPrintDocument } from '@/components/print/ReportPrint';
 
@@ -115,33 +117,23 @@ export function PengeluaranPerbulanPage() {
 
   return (
     <div className='space-y-6 pb-24'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <div className='flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-300'>
-            <ArrowDownCircle className='h-4 w-4' />
-            Laporan Pengeluaran
-          </div>
-          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Pengeluaran per Bulan</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Rincian belanja berdasarkan kode anggaran Tahun {tahunAktif}</p>
-        </div>
-        <div className='flex items-center gap-2'>
-          <ReportPrintButton title={`Pengeluaran_Perbulan_${MONTHS[selectedBulan - 1]}_${tahunAktif}`} />
-          <CalendarDays className='h-4 w-4 text-slate-500' />
-          <select
-            className='h-10 rounded-md border border-input bg-white px-3 text-sm font-medium dark:bg-slate-800 dark:text-white'
-            value={selectedBulan}
-            onChange={(e) => {
-              hasUserSelectedMonthRef.current = true;
-              setSelectedBulan(Number(e.target.value));
-              setSearchParams({ bulan: e.target.value }, { replace: true });
-            }}
-          >
-            {MONTHS.map((m, i) => (
-              <option key={i} value={i + 1}>{m}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <PageHeader title="Pengeluaran per Bulan" detail={<>Rincian belanja berdasarkan kode anggaran Tahun {tahunAktif}</>}>
+        <ReportPrintButton title={`Pengeluaran_Perbulan_${MONTHS[selectedBulan - 1]}_${tahunAktif}`} />
+        <CalendarDays className='h-4 w-4 text-slate-500' />
+        <select
+          className='h-10 rounded-md border border-input bg-white px-3 text-sm font-medium dark:bg-slate-800 dark:text-white'
+          value={selectedBulan}
+          onChange={(e) => {
+            hasUserSelectedMonthRef.current = true;
+            setSelectedBulan(Number(e.target.value));
+            setSearchParams({ bulan: e.target.value }, { replace: true });
+          }}
+        >
+          {MONTHS.map((m, i) => (
+            <option key={i} value={i + 1}>{m}</option>
+          ))}
+        </select>
+      </PageHeader>
 
       <ReportPrintDocument
         title='PENGELUARAN PERBULAN'
@@ -196,31 +188,10 @@ export function PengeluaranPerbulanPage() {
       </ReportPrintDocument>
 
       <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-4'>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Total Bulan Ini</p>
-            <p className='mt-2 text-xl font-bold text-rose-700 dark:text-rose-300'>{formatCurrency(rawMonthTotal)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Transaksi</p>
-            <p className='mt-2 text-xl font-bold text-slate-900 dark:text-white'>{monthlyRows.length}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Kode Aktif</p>
-            <p className='mt-2 text-xl font-bold text-slate-900 dark:text-white'>{groupedByKode.length}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className='p-4'>
-            <p className='text-sm text-slate-500 dark:text-slate-400'>Terbesar</p>
-            <p className='mt-2 truncate text-base font-bold text-slate-900 dark:text-white'>{topGroup ? topGroup.kode : '-'}</p>
-            <p className='text-xs text-slate-500 dark:text-slate-400'>{topGroup ? formatCurrency(topGroup.total) : 'Belum ada data'}</p>
-          </CardContent>
-        </Card>
+        <StatCard title="Total Bulan Ini" value={formatCurrency(rawMonthTotal)} tone='bad' />
+        <StatCard title="Transaksi" value={monthlyRows.length} />
+        <StatCard title="Kode Aktif" value={groupedByKode.length} />
+        <StatCard title="Terbesar" value={topGroup ? topGroup.kode : '-'} detail={topGroup ? formatCurrency(topGroup.total) : 'Belum ada data'} />
       </div>
 
       <Card>
@@ -304,7 +275,7 @@ export function PengeluaranPerbulanPage() {
         </div>
       )}
 
-      <div className='pointer-events-none fixed bottom-4 left-0 right-0 z-40 px-4 sm:px-6 lg:left-64 lg:px-8'>
+      <div className='pointer-events-none fixed bottom-12 left-0 right-0 z-20 px-4 sm:px-6 lg:left-[var(--lebar-sidebar)] lg:px-8'>
         <div
           key={totalPulseKey}
           className={`pointer-events-auto flex items-center justify-between gap-4 rounded-lg bg-slate-900 px-6 py-4 text-white shadow-2xl transition-all duration-200 ease-out ${

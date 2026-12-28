@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { AlertTriangle, ArrowRight, Database, FilePlus2, FolderOpen, HardDrive, Save, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, FilePlus2, FolderOpen, HardDrive, Save, ShieldCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/PageHeader';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { AppStateMessage } from '@/components/AppStateMessage';
 import { getElectronAPI } from '@/lib/electron';
@@ -242,19 +243,11 @@ export function ProjectHomePage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <div className='flex items-center gap-2 text-sm font-medium text-sky-700 dark:text-sky-300'>
-            <Database className='h-4 w-4' />
-            Project
-          </div>
-          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Kelola Project Keuangan</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Buka, simpan, backup, dan lanjutkan pekerjaan project Tahun {tahunAktif}.</p>
-        </div>
+      <PageHeader title="Kelola Project Keuangan" detail={<>Buka, simpan, backup, dan lanjutkan pekerjaan project Tahun {tahunAktif}.</>}>
         <Button onClick={() => { window.location.hash = '#/dashboard'; }}>
           Lanjut ke Dashboard <ArrowRight className='ml-2 h-4 w-4' />
         </Button>
-      </div>
+      </PageHeader>
 
       {hasUnsavedChanges && (
         <div className='flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-4 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'>

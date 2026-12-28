@@ -99,6 +99,59 @@ html.dark body {
   color: #e2e8f0;
 }
 
+/* Hanya saat masuk, tanpa sisa transform, supaya dialog dan elemen menempel di dalamnya tetap benar. */
+@keyframes halamanMasuk {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@keyframes munculHalus {
+  from { opacity: 0; }
+}
+
+.halaman-masuk {
+  animation: halamanMasuk 180ms ease-out;
+}
+
+.muncul-halus {
+  animation: munculHalus 140ms ease-out;
+}
+
+/* Buku Kas di layar kecil: kolom dirapatkan supaya Bukti dan Aksi tetap terlihat. Tidak berlaku saat print. */
+@media screen and (max-width: 1279px) {
+  .tabel-buku-kas th,
+  .tabel-buku-kas td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .tabel-buku-kas .kolom-tanggal {
+    width: 7rem;
+    white-space: normal;
+  }
+
+  .tabel-buku-kas .kolom-angka {
+    width: 6.5rem;
+  }
+
+  .tabel-buku-kas .kolom-bukti {
+    width: 3.5rem;
+  }
+}
+
+.menu-samping {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
 @keyframes totalSlideUp {
   0% {
     opacity: 0;

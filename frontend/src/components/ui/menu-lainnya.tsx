@@ -32,7 +32,7 @@ export function MenuLainnya({ children, size }: { children: ReactNode; size?: 'd
         <div
           role='menu'
           onClick={() => setOpen(false)}
-          className='absolute right-0 top-full z-40 mt-1 flex min-w-[210px] flex-col rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-800'
+          className='muncul-halus absolute right-0 top-full z-40 mt-1 flex min-w-[210px] flex-col rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-800'
         >
           {children}
         </div>

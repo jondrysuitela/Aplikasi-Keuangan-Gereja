@@ -25,6 +25,10 @@ const PIE_COLORS = [
   '#EC4899', '#06B6D4', '#F97316', '#6366F1', '#14B8A6',
 ];
 
+function bukaBulan(halaman: string, index: number) {
+  window.location.hash = `#${halaman}?bulan=${index + 1}`;
+}
+
 export function DashboardCharts({ monthlyData, kategoriData, isDark }: DashboardChartsProps) {
   const chartGridColor = isDark ? '#334155' : '#e5e7eb';
   const chartTooltipBg = isDark ? '#1e293b' : '#ffffff';
@@ -37,20 +41,23 @@ export function DashboardCharts({ monthlyData, kategoriData, isDark }: Dashboard
       <Card>
         <CardHeader>
           <CardTitle>Grafik Arus Kas Bulanan</CardTitle>
+          <p className='text-sm text-slate-500 dark:text-slate-400'>Klik batang untuk melihat rincian bulan itu.</p>
         </CardHeader>
         <CardContent>
-          <div className='h-[300px]'>
-            <ResponsiveContainer width='100%' height='100%' minWidth={0} initialDimension={{ width: 640, height: 300 }}>
+          <div className='h-[320px]'>
+            <ResponsiveContainer width='100%' height='100%' minWidth={0} initialDimension={{ width: 640, height: 320 }}>
               <BarChart data={monthlyData}>
-                <CartesianGrid strokeDasharray='3 3' stroke={chartGridColor} />
-                <XAxis dataKey='bulan' tick={{ fontSize: 12, fill: chartTextColor }} />
-                <YAxis tick={{ fontSize: 12, fill: chartTextColor }} tickFormatter={(v) => `Rp ${(Number(v) / 1000000).toFixed(0)}jt`} />
+                <CartesianGrid vertical={false} stroke={chartGridColor} />
+                <XAxis dataKey='bulan' axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: chartTextColor }} />
+                <YAxis width={64} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: chartTextColor }} tickFormatter={(v) => `Rp ${(Number(v) / 1000000).toFixed(0)}jt`} />
+                <Legend verticalAlign='top' align='right' iconType='circle' iconSize={8} wrapperStyle={{ fontSize: '12px', paddingBottom: 8 }} />
                 <Tooltip
+                  cursor={{ fill: isDark ? '#33415580' : '#f1f5f9' }}
                   formatter={(value) => formatCurrency(Number(value))}
                   contentStyle={{ borderRadius: '8px', border: `1px solid ${chartTooltipBorder}`, backgroundColor: chartTooltipBg, color: tooltipTextColor }}
                 />
-                <Bar dataKey='pemasukan' name='Pemasukan' fill='#10B981' radius={[4, 4, 0, 0]} />
-                <Bar dataKey='pengeluaran' name='Pengeluaran' fill='#EF4444' radius={[4, 4, 0, 0]} />
+                <Bar dataKey='pemasukan' name='Pemasukan' fill='#10B981' radius={[4, 4, 0, 0]} animationDuration={350} className='cursor-pointer' onClick={(_, index) => bukaBulan('/pendapatan-perbulan', index)} />
+                <Bar dataKey='pengeluaran' name='Pengeluaran' fill='#EF4444' radius={[4, 4, 0, 0]} animationDuration={350} className='cursor-pointer' onClick={(_, index) => bukaBulan('/pengeluaran-perbulan', index)} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -60,11 +67,12 @@ export function DashboardCharts({ monthlyData, kategoriData, isDark }: Dashboard
       <Card>
         <CardHeader>
           <CardTitle>Distribusi Pengeluaran per Kategori</CardTitle>
+          <p className='text-sm text-slate-500 dark:text-slate-400'>Tujuh kategori terbesar, sisanya digabung.</p>
         </CardHeader>
         <CardContent>
-          <div className='h-[400px]'>
+          <div className='h-[320px]'>
             {kategoriData.length > 0 ? (
-              <ResponsiveContainer width='100%' height='100%' minWidth={0} initialDimension={{ width: 420, height: 400 }}>
+              <ResponsiveContainer width='100%' height='100%' minWidth={0} initialDimension={{ width: 420, height: 320 }}>
                 <PieChart>
                   <Pie
                     data={kategoriData}
@@ -73,6 +81,8 @@ export function DashboardCharts({ monthlyData, kategoriData, isDark }: Dashboard
                     innerRadius={60}
                     outerRadius={100}
                     paddingAngle={2}
+                    animationBegin={0}
+                    animationDuration={350}
                     dataKey='value'
                     label={({ percent }) => `${((percent || 0) * 100).toFixed(0)}%`}
                   >

@@ -7,6 +7,9 @@ import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/
 import { can } from '@/lib/permissions';
 import { ArrowUpCircle, ArrowDownCircle, Wallet, TrendingUp, ClipboardCheck, FileText, Lock, ShieldCheck, Upload, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { AppStateMessage } from '@/components/AppStateMessage';
+import { PageHeader } from '@/components/PageHeader';
+import { StatCard } from '@/components/StatCard';
+import { bandingkanBulan } from '@/lib/perbandinganBulan';
 
 const DashboardCharts = lazy(() => import('@/components/dashboard/DashboardCharts').then((m) => ({ default: m.DashboardCharts })));
 
@@ -28,6 +31,8 @@ type RecentTransaction = {
   kodeAnggaran?: string;
   penerimaan: number;
   pengeluaran: number;
+  /** Hanya transaksi Buku Kas yang bisa dibuka dari sini. */
+  dariBukuKas?: boolean;
 };
 
 type BudgetDashboardRow = {
@@ -115,6 +120,7 @@ export function DashboardPage() {
         kodeAnggaran: row.kodeAnggaran,
         penerimaan,
         pengeluaran,
+        dariBukuKas: true,
       });
     });
 
@@ -320,12 +326,7 @@ export function DashboardPage() {
 
   return (
     <div className='space-y-6'>
-      <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
-        <div>
-          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Dashboard</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Ringkasan operasional keuangan Tahun {tahunAktif}</p>
-        </div>
-        <div className='flex flex-wrap gap-2'>
+      <PageHeader title='Dashboard' detail={`Ringkasan operasional keuangan Tahun ${tahunAktif}`}>
           <Button variant='outline' onClick={() => { window.location.hash = '#/doorscrieft'; }} disabled={!canInput || isCurrentYearLocked}>
             <Upload className='mr-2 h-4 w-4' /> Buka Buku Kas
           </Button>
@@ -335,143 +336,7 @@ export function DashboardPage() {
           <Button onClick={() => { window.location.hash = '#/laporan'; }} disabled={!canExport}>
             <FileText className='mr-2 h-4 w-4' /> Laporan
           </Button>
-        </div>
-      </div>
-
-      <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-4'>
-        <Card>
-          <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-            <CardTitle className='text-sm font-medium'>Total Pemasukan</CardTitle>
-            <ArrowUpCircle className='h-4 w-4 text-green-600' />
-          </CardHeader>
-          <CardContent>
-            <div className='text-2xl font-bold text-green-600'>
-              {formatCurrency(currentSummary.totalPemasukan)}
-            </div>
-            <p className='text-xs text-slate-500'>
-              {transactionCounts.pemasukan} transaksi
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-            <CardTitle className='text-sm font-medium'>Total Pengeluaran</CardTitle>
-            <ArrowDownCircle className='h-4 w-4 text-red-600' />
-          </CardHeader>
-          <CardContent>
-            <div className='text-2xl font-bold text-red-600'>
-              {formatCurrency(currentSummary.totalPengeluaran)}
-            </div>
-            <p className='text-xs text-slate-500'>
-              {transactionCounts.pengeluaran} transaksi
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-            <CardTitle className='text-sm font-medium'>Saldo Akhir</CardTitle>
-            <Wallet className='h-4 w-4 text-blue-600' />
-          </CardHeader>
-          <CardContent>
-            <div className={'text-2xl font-bold ' + (currentSummary.saldoAkhir >= 0 ? 'text-blue-600' : 'text-red-600')}>
-              {formatCurrency(currentSummary.saldoAkhir)}
-            </div>
-            <p className='text-xs text-slate-500'>
-              {lastTransactionDate ? `Update ${lastTransactionDate.toLocaleDateString('id-ID')}` : 'Belum ada transaksi'}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-            <CardTitle className='text-sm font-medium'>Rasio Pengeluaran</CardTitle>
-            <TrendingUp className='h-4 w-4 text-orange-600' />
-          </CardHeader>
-          <CardContent>
-            <div className='text-2xl font-bold text-orange-600'>
-              {expenseRatio}%
-            </div>
-            <div className='mt-2 h-2 rounded-full bg-slate-100 dark:bg-slate-700'>
-              <div className={cn('h-2 rounded-full', expenseRatio > 100 ? 'bg-red-600' : expenseRatio > 80 ? 'bg-amber-500' : 'bg-orange-500')} style={{ width: `${Math.min(expenseRatio, 100)}%` }} />
-            </div>
-            <p className='mt-1 text-xs text-slate-500'>Dari total pemasukan</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Suspense fallback={<DashboardChartsSkeleton />}>
-        <DashboardCharts monthlyData={monthlyData} kategoriData={kategoriData} isDark={isDark} />
-      </Suspense>
-
-      <div className='grid gap-6 md:grid-cols-2'>
-        <Card>
-          <CardHeader>
-            <CardTitle className='flex items-center'>
-              <ArrowUpCircle className='mr-2 h-5 w-5 text-green-600' />
-              Pemasukan Terbaru
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {recentPemasukan.length > 0 ? (
-              <div className='space-y-4'>
-                {recentPemasukan.map((item) => (
-                  <div key={item.id} className='flex items-center justify-between border-b dark:border-slate-700 pb-3 last:border-0 last:pb-0'>
-                    <div>
-                      <p className='font-medium text-slate-900 dark:text-white'>{item.uraian}</p>
-                      <p className='text-sm text-slate-500 dark:text-slate-400'>
-                        {item.tanggal.toLocaleDateString('id-ID')}
-                        {item.kodeAnggaran && (
-                          <span className='ml-1 font-mono text-xs'>({item.kodeAnggaran})</span>
-                        )}
-                      </p>
-                    </div>
-                    <div className='text-right'>
-                      <p className='font-semibold text-green-600 dark:text-green-400'>{formatCurrency(item.penerimaan)}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <AppStateMessage compact title='Belum ada data pemasukan' detail='Transaksi penerimaan terbaru akan muncul di sini.' />
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className='flex items-center'>
-              <ArrowDownCircle className='mr-2 h-5 w-5 text-red-600' />
-              Pengeluaran Terbaru
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {recentPengeluaran.length > 0 ? (
-              <div className='space-y-4'>
-                {recentPengeluaran.map((item) => (
-                  <div key={item.id} className='flex items-center justify-between border-b dark:border-slate-700 pb-3 last:border-0 last:pb-0'>
-                    <div>
-                      <p className='font-medium text-slate-900 dark:text-white'>{item.uraian}</p>
-                      <p className='text-sm text-slate-500 dark:text-slate-400'>
-                        {item.tanggal.toLocaleDateString('id-ID')}
-                        {item.kodeAnggaran && (
-                          <span className='ml-1 font-mono text-xs'>({item.kodeAnggaran})</span>
-                        )}
-                      </p>
-                    </div>
-                    <div className='text-right'>
-                      <p className='font-semibold text-red-600 dark:text-red-400'>{formatCurrency(item.pengeluaran)}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <AppStateMessage compact title='Belum ada data pengeluaran' detail='Transaksi pengeluaran terbaru akan muncul di sini.' />
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      </PageHeader>
 
       <Card className={cn(
         'border-l-4',
@@ -498,6 +363,116 @@ export function DashboardPage() {
           </div>
         </CardContent>
       </Card>
+
+      <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-4'>
+        <StatCard
+          title='Total Pemasukan'
+          value={formatCurrency(currentSummary.totalPemasukan)}
+          detail={gabung(`${transactionCounts.pemasukan} transaksi`, bandingkanBulan(monthlyData, 'pemasukan'))}
+          icon={<ArrowUpCircle className='h-4 w-4' />}
+          tone='good'
+          onClick={() => { window.location.hash = '#/komp-pendapatan'; }}
+          actionLabel='Lihat pendapatan per kode'
+        />
+        <StatCard
+          title='Total Pengeluaran'
+          value={formatCurrency(currentSummary.totalPengeluaran)}
+          detail={gabung(`${transactionCounts.pengeluaran} transaksi`, bandingkanBulan(monthlyData, 'pengeluaran'))}
+          icon={<ArrowDownCircle className='h-4 w-4' />}
+          tone='bad'
+          onClick={() => { window.location.hash = '#/komp-belanja'; }}
+          actionLabel='Lihat pengeluaran per kode'
+        />
+        <StatCard
+          title='Saldo Akhir'
+          value={formatCurrency(currentSummary.saldoAkhir)}
+          detail={lastTransactionDate ? `Transaksi terakhir ${lastTransactionDate.toLocaleDateString('id-ID')}` : 'Belum ada transaksi'}
+          icon={<Wallet className='h-4 w-4' />}
+          tone={currentSummary.saldoAkhir >= 0 ? 'info' : 'bad'}
+          onClick={() => { window.location.hash = '#/rekonsiliasi'; }}
+          actionLabel='Buka Ringkasan Saldo'
+        />
+        <StatCard
+          title='Rasio Pengeluaran'
+          value={`${expenseRatio}%`}
+          detail='Dari total pemasukan'
+          icon={<TrendingUp className='h-4 w-4' />}
+          tone={expenseRatio > 100 ? 'bad' : expenseRatio > 80 ? 'warn' : 'neutral'}
+          progress={expenseRatio}
+        />
+      </div>
+
+      <Suspense fallback={<DashboardChartsSkeleton />}>
+        <DashboardCharts monthlyData={monthlyData} kategoriData={kategoriData} isDark={isDark} />
+      </Suspense>
+
+      <div className='grid gap-6 md:grid-cols-2'>
+        <Card>
+          <CardHeader>
+            <CardTitle className='flex items-center'>
+              <ArrowUpCircle className='mr-2 h-5 w-5 text-green-600' />
+              Pemasukan Terbaru
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {recentPemasukan.length > 0 ? (
+              <div className='divide-y divide-slate-100 dark:divide-slate-700'>
+                {recentPemasukan.map((item) => (
+                  <BarisTerbaru key={item.id} item={item}>
+                    <div>
+                      <p className='font-medium text-slate-900 dark:text-white'>{item.uraian}</p>
+                      <p className='text-sm text-slate-500 dark:text-slate-400'>
+                        {item.tanggal.toLocaleDateString('id-ID')}
+                        {item.kodeAnggaran && (
+                          <span className='ml-1 font-mono text-xs'>({item.kodeAnggaran})</span>
+                        )}
+                      </p>
+                    </div>
+                    <div className='text-right'>
+                      <p className='font-semibold text-green-600 dark:text-green-400'>{formatCurrency(item.penerimaan)}</p>
+                    </div>
+                  </BarisTerbaru>
+                ))}
+              </div>
+            ) : (
+              <AppStateMessage compact title='Belum ada data pemasukan' detail='Transaksi penerimaan terbaru akan muncul di sini.' />
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className='flex items-center'>
+              <ArrowDownCircle className='mr-2 h-5 w-5 text-red-600' />
+              Pengeluaran Terbaru
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {recentPengeluaran.length > 0 ? (
+              <div className='divide-y divide-slate-100 dark:divide-slate-700'>
+                {recentPengeluaran.map((item) => (
+                  <BarisTerbaru key={item.id} item={item}>
+                    <div>
+                      <p className='font-medium text-slate-900 dark:text-white'>{item.uraian}</p>
+                      <p className='text-sm text-slate-500 dark:text-slate-400'>
+                        {item.tanggal.toLocaleDateString('id-ID')}
+                        {item.kodeAnggaran && (
+                          <span className='ml-1 font-mono text-xs'>({item.kodeAnggaran})</span>
+                        )}
+                      </p>
+                    </div>
+                    <div className='text-right'>
+                      <p className='font-semibold text-red-600 dark:text-red-400'>{formatCurrency(item.pengeluaran)}</p>
+                    </div>
+                  </BarisTerbaru>
+                ))}
+              </div>
+            ) : (
+              <AppStateMessage compact title='Belum ada data pengeluaran' detail='Transaksi pengeluaran terbaru akan muncul di sini.' />
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <div className='grid gap-4 lg:grid-cols-3'>
         <WorkflowCard
@@ -545,16 +520,35 @@ export function DashboardPage() {
   );
 }
 
+function gabung(...bagian: string[]) {
+  return bagian.filter(Boolean).join(' · ');
+}
+
+function BarisTerbaru({ item, children }: { item: RecentTransaction; children: React.ReactNode }) {
+  const kelas = 'flex w-full items-center justify-between gap-3 rounded-md px-2 py-2.5 text-left';
+  if (!item.dariBukuKas) return <div className={kelas}>{children}</div>;
+  return (
+    <button
+      type='button'
+      title='Buka di Buku Kas'
+      className={cn(kelas, 'transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:hover:bg-slate-700')}
+      onClick={() => { window.location.hash = `#/doorscrieft?baris=${encodeURIComponent(item.id)}`; }}
+    >
+      {children}
+    </button>
+  );
+}
+
 function DashboardChartsSkeleton() {
   return (
     <div className='grid gap-6 xl:grid-cols-[1.2fr_0.8fr]'>
-      {['Grafik Arus Kas Bulanan', 'Distribusi Pengeluaran per Kategori'].map((title, index) => (
+      {['Grafik Arus Kas Bulanan', 'Distribusi Pengeluaran per Kategori'].map((title) => (
         <Card key={title}>
           <CardHeader>
             <CardTitle>{title}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className={cn('animate-pulse rounded-md bg-slate-100 dark:bg-slate-800', index === 0 ? 'h-[300px]' : 'h-[400px]')} />
+            <div className={'h-[320px] animate-pulse rounded-md bg-slate-100 dark:bg-slate-700'} />
           </CardContent>
         </Card>
       ))}
