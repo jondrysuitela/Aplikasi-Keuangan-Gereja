@@ -1122,7 +1122,7 @@ export function BatangTubuhPage() {
                   <td>{item.nama}</td>
                   <td className='text-right'>{formatCurrency(total.dianggarkan)}</td>
                   <td className='text-right'>{formatCurrency(total.realisasi)}</td>
-                  <td className='text-right'>{formatTargetVariance(total.selisih)}</td>
+                  <td className='whitespace-nowrap text-right'>{formatTargetVariance(total.selisih)}</td>
                 </tr>
               );
             })}
@@ -1130,7 +1130,7 @@ export function BatangTubuhPage() {
               <td colSpan={3}>TOTAL</td>
               <td className='text-right'>{formatCurrency(grandTotal.dianggarkan)}</td>
               <td className='text-right'>{formatCurrency(grandTotal.realisasi)}</td>
-              <td className='text-right'>{formatTargetVariance(grandTotal.selisih)}</td>
+              <td className='whitespace-nowrap text-right'>{formatTargetVariance(grandTotal.selisih)}</td>
             </tr>
           </tbody>
         </table>

@@ -143,6 +143,7 @@ function buildPrintPreviewHtml(options = {}, nonce = '') {
     ${appStyles}
     :root { color-scheme: light; font-family: Inter, system-ui, Segoe UI, Arial, sans-serif; }
     * { box-sizing: border-box; }
+    @media screen { html { overflow: hidden; } }
     body { margin: 0; background: #0f172a; color: #0f172a; overflow: hidden; }
     button, select, input { font: inherit; }
     .toolbar { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: #fff; border-bottom: 1px solid #cbd5e1; }
