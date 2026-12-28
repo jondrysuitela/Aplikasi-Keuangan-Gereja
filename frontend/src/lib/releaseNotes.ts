@@ -10,6 +10,27 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.3',
+    date: '2026-12-28',
+    label: 'Data Lebih Aman & Menu Baru',
+    stability: 'stable',
+    summary: 'File project lebih aman, angka laporan dibetulkan, menu dikelompokkan dengan nama yang lebih jelas, dan saran uraian Buku Kas lebih pintar.',
+    highlights: [
+      'File .gpm dibuka setelah login, Simpan menulis ke file yang benar, dan file rusak ditolak tanpa tertimpa.',
+      'Akun dan password tidak lagi ikut di file project. Data Rekon Klasis sekarang ikut tersimpan di project.',
+      'Tanggungan ke Klasis memakai setoran yang sebenarnya, dan keterangan rincian anggaran tidak lagi salah dihitung sebagai rumus.',
+      'Laporan Semester bisa di-export ke Excel dan dicetak. Baris total di bawahnya kini jumlah semua Sub Seksi.',
+      'Nama menu berubah: Doorscrieft jadi Buku Kas, Dianggarkan jadi Susun Anggaran, Batang Tubuh jadi Anggaran vs Realisasi, Rekonsiliasi jadi Ringkasan Saldo, dan Rekon Klasis jadi Laporan ke Klasis.',
+      'Halaman Perbulan dan Komponen digabung di Rincian Transaksi, Pengaturan dibagi jadi tab, dan aksi berisiko dipindah ke tombol Lainnya.',
+      'Saran uraian Buku Kas tahan salah ketik. Uraian yang diketik sendiri tidak diganti; hanya kode dan mata anggaran yang terisi otomatis.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test export, perhitungan, dan saran uraian hijau.',
+      'Build frontend hijau.',
+    ],
+  },
+  {
     version: '1.8.2',
     date: '2026-12-28',
     label: 'Pindah Lembar Doorscrieft',
