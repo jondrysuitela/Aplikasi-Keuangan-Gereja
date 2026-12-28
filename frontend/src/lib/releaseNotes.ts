@@ -10,6 +10,26 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.6',
+    date: '2026-12-28',
+    label: 'Batang Tubuh dan Tampilan Lebih Rapi',
+    stability: 'patch',
+    summary: 'Nama menu Batang Tubuh dikembalikan, dan tampilan semua halaman dirapikan di tema terang maupun gelap.',
+    highlights: [
+      'Menu Anggaran vs Realisasi kembali bernama Batang Tubuh.',
+      'Menu Cek Data menampilkan angka merah kalau ada error yang wajib dibereskan.',
+      'Jumlah peringatan di Dashboard dan Pengaturan sekarang sama dengan Cek Data.',
+      'Scrollbar, garis, dan tulisan lebih nyaman dibaca di tema gelap.',
+      'Angka minus di Batang Tubuh tidak lagi terpotong menjadi dua baris.',
+      'Pesan saat data masih kosong lebih jelas di Dashboard, Bukti Transaksi, dan Ringkasan Saldo.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test export, perhitungan, dan saran uraian hijau.',
+      'Build frontend hijau.',
+    ],
+  },
+  {
     version: '1.8.5',
     date: '2026-12-28',
     label: 'Tombol Tema Gelap',
