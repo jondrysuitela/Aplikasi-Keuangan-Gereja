@@ -11,6 +11,7 @@ import { hashPassword, verifyPassword } from '@/lib/password';
 import { roleLabel } from '@/lib/permissions';
 import { shouldRequireInitialSetup } from '@/lib/setupMode';
 import type { User, UserRole } from '@/types';
+import { usePaksaTerang } from '@/lib/tema';
 
 const roleVisuals: Record<UserRole | 'default', {
   label: string;
@@ -60,6 +61,7 @@ const roleVisuals: Record<UserRole | 'default', {
 };
 
 export function LoginPage() {
+  usePaksaTerang();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');

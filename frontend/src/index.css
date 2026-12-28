@@ -225,6 +225,11 @@ html.dark body {
     display: none !important;
   }
 
+  .print-target,
+  .print-target * {
+    transition: none !important;
+  }
+
   .print-target table {
     min-width: 0 !important;
   }

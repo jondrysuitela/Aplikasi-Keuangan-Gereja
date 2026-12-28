@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { cn, getYearOptions } from '@/lib/utils';
 import { churchLogoUrl } from '@/lib/assets';
 import { useAppVersion } from '@/lib/appVersion';
+import { gantiTema, useTemaGelap } from '@/lib/tema';
 import { createAutoBackup, mulaiProjectBaru, restoreSnapshotData, saveProjectBackup, stringifyProjectSnapshot } from '@/lib/projectSnapshot';
 import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
 import { can, type Permission } from '@/lib/permissions';
@@ -37,7 +38,9 @@ import {
   Sparkles,
   History,
   HelpCircle,
-  Paperclip
+  Paperclip,
+  Moon,
+  Sun
 } from 'lucide-react';
 import { Button } from './ui/button';
 import type { SubSeksi } from '@/types';
@@ -144,6 +147,7 @@ function useSidebarRingkas() {
 export function Layout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { ringkas, gantiSidebar } = useSidebarRingkas();
+  const temaGelap = useTemaGelap();
   const location = useLocation();
   // Pindah tab di Rincian Transaksi tetap satu halaman, jadi tidak perlu dimuat ulang.
   const kunciHalaman = RINCIAN_PATHS.includes(location.pathname) ? 'rincian' : location.pathname;
@@ -830,7 +834,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
             })}</span>
           </div>
 
-          <div className='ml-auto hidden items-center gap-2 lg:flex'>
+          <button
+            type='button'
+            className='ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white'
+            onClick={gantiTema}
+            title={temaGelap ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+            aria-label={temaGelap ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+          >
+            {temaGelap ? <Sun size={20} /> : <Moon size={20} />}
+          </button>
+
+          <div className='hidden items-center gap-2 lg:flex'>
             <Button
               size='sm'
               variant='outline'

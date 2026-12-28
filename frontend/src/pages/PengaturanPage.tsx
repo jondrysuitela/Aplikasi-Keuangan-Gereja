@@ -10,6 +10,7 @@ import { useAdminConfirm } from '@/components/ui/admin-confirm-dialog';
 import { Database, Download, Upload, Trash2, Moon, Sun, Plus, Lock, Unlock, Edit3, Building2, Shield, Info, Palette, History, HardDrive, CheckCircle2, AlertCircle, RefreshCw, Eye, CalendarCheck, ArrowRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useAppVersion } from '@/lib/appVersion';
+import { gantiTema, useTemaGelap } from '@/lib/tema';
 import { toast } from 'sonner';
 import { createAutoBackup, listProjectBackups, readProjectBackup, restoreSnapshotData, saveProjectBackup, showBackupInFolder, type ProjectBackupInfo } from '@/lib/projectSnapshot';
 import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
@@ -99,7 +100,7 @@ export function PengaturanPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = TABS.find(([id]) => id === searchParams.get('tab'))?.[0] ?? 'profile';
   const { user, namaJemaat, setNamaJemaat, kopGereja, setKopGereja, kopKlas, setKopKlas, penandatanganKiriJabatan, setPenandatanganKiriJabatan, penandatanganKiriNama, setPenandatanganKiriNama, penandatanganKananJabatan, setPenandatanganKananJabatan, penandatanganKananNama, setPenandatanganKananNama, appName, setAppName, appSubtitle, setAppSubtitle, loginBackgroundImage, setLoginBackgroundImage, resetLoginBackgroundImage, guestLoginEnabled, setGuestLoginEnabled, tahunAktif, setTahunAktif, lockedYears, lockYear, unlockYear, auditLogs, addAuditLog, clearAuditLogs, activeProjectPath, setActiveProjectPath, lastSavedAt, setLastSavedAt, hasUnsavedChanges, setHasUnsavedChanges, doorscrieftTransaksis, kodeAnggarans, batangTubuhAnggaranByYear, batangTubuhProgramByYear, setBatangTubuhAnggaranByYear, setBatangTubuhProgramByYear } = useStore();
-  const [darkMode, setDarkMode] = useState(false);
+  const darkMode = useTemaGelap();
   const [uploadingBackground, setUploadingBackground] = useState(false);
   const confirm = useConfirm();
   const adminConfirm = useAdminConfirm();
@@ -132,14 +133,6 @@ export function PengaturanPage() {
   const closeBookReady = validationSummary.errors === 0 && closeBookRows.length > 0;
   const nextYear = tahunAktif + 1;
 
-  useEffect(() => {
-    const isDark = localStorage.getItem('theme') === 'dark';
-    setDarkMode(isDark);
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    }
-  }, []);
-
   const refreshBackups = async () => {
     setLoadingBackups(true);
     try {
@@ -166,17 +159,6 @@ export function PengaturanPage() {
       if (nextUpdate) setUpdateInfo(nextUpdate);
     } finally {
       setCheckingUpdate(false);
-    }
-  };
-
-  const toggleDarkMode = () => {
-    setDarkMode(!darkMode);
-    if (!darkMode) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
     }
   };
 
@@ -737,9 +719,9 @@ export function PengaturanPage() {
                 <p className='text-sm font-medium text-slate-700'>Tema Gelap</p>
                 <p className='text-xs text-slate-500'>Aktifkan mode tampilan gelap</p>
               </div>
-              <Button variant='outline' size='sm' onClick={toggleDarkMode}>
+              <Button variant='outline' size='sm' onClick={gantiTema}>
                 {darkMode ? <Moon className='h-4 w-4 mr-2' /> : <Sun className='h-4 w-4 mr-2' />}
-                {darkMode ? 'Dark' : 'Light'}
+                {darkMode ? 'Gelap' : 'Terang'}
               </Button>
             </div>
 

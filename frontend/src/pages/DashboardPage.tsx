@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
@@ -10,6 +10,7 @@ import { AppStateMessage } from '@/components/AppStateMessage';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { bandingkanBulan } from '@/lib/perbandinganBulan';
+import { useTemaGelap } from '@/lib/tema';
 
 const DashboardCharts = lazy(() => import('@/components/dashboard/DashboardCharts').then((m) => ({ default: m.DashboardCharts })));
 
@@ -63,7 +64,7 @@ export function DashboardPage() {
     batangTubuhProgramByYear,
     user,
   } = useStore();
-  const [isDark] = useState(() => localStorage.getItem('theme') === 'dark');
+  const isDark = useTemaGelap();
   const canInput = can(user?.role, 'input');
   const canExport = can(user?.role, 'export');
   const isCurrentYearLocked = lockedYears.includes(tahunAktif);
