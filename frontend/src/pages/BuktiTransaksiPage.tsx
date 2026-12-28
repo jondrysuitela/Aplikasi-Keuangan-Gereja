@@ -7,7 +7,7 @@ import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStore } from '@/stores';
-import { formatCurrency, getMonthName } from '@/lib/utils';
+import { formatCurrency, formatShortDate, getMonthName } from '@/lib/utils';
 import { getElectronAPI } from '@/lib/electron';
 import type { DoorscrieftRowInput, TransactionAttachment } from '@/types';
 import { AppStateMessage } from '@/components/AppStateMessage';
@@ -182,7 +182,7 @@ export function BuktiTransaksiPage() {
         <StatCard title='Dengan Bukti' value={String(stats.rowsWithProof)} detail={`${stats.totalAttachments} file lampiran`} icon={<CheckCircle2 className='h-4 w-4' />} tone='good' />
         <StatCard title='Pengeluaran' value={String(stats.expenseRows)} detail='Baris pengeluaran' icon={<FileWarning className='h-4 w-4' />} tone='neutral' />
         <StatCard title='Tanpa Bukti' value={String(stats.expenseRowsWithoutProof)} detail='Pengeluaran perlu bukti' icon={<FileWarning className='h-4 w-4' />} tone={stats.expenseRowsWithoutProof > 0 ? 'warn' : 'good'} />
-        <StatCard title='Kelengkapan' value={`${stats.completeness}%`} detail='Pengeluaran berbukti' icon={<ShieldCheck className='h-4 w-4' />} tone={stats.completeness >= 90 ? 'good' : stats.completeness >= 70 ? 'warn' : 'bad'} />
+        <StatCard title='Kelengkapan' value={stats.expenseRows > 0 ? `${stats.completeness}%` : '-'} detail='Pengeluaran berbukti' icon={<ShieldCheck className='h-4 w-4' />} tone={stats.expenseRows === 0 ? 'neutral' : stats.completeness >= 90 ? 'good' : stats.completeness >= 70 ? 'warn' : 'bad'} />
       </div>
 
       <Card>
@@ -218,13 +218,17 @@ export function BuktiTransaksiPage() {
         <CardContent className='p-0'>
           {filteredRows.length === 0 ? (
             <div className='p-6'>
-              <AppStateMessage tone='search' title='Tidak ada transaksi sesuai filter' detail='Ubah bulan, status, atau kata kunci pencarian.' compact />
+              {yearRows.length === 0 ? (
+                <AppStateMessage title={`Belum ada transaksi tahun ${tahunAktif}`} detail='Input transaksi di Buku Kas dulu, lalu lampirkan buktinya di sana.' actionLabel='Buka Buku Kas' onAction={() => { window.location.hash = '#/doorscrieft'; }} compact />
+              ) : (
+                <AppStateMessage tone='search' title='Tidak ada transaksi sesuai filter' detail='Ubah bulan, status, atau kata kunci pencarian.' compact />
+              )}
             </div>
           ) : (
             <div className='overflow-auto'>
               <table className='w-full text-sm'>
                 <thead>
-                  <tr className='border-b bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500 dark:border-slate-700 dark:bg-slate-900'>
+                  <tr className='border-b bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 dark:border-slate-700 dark:bg-slate-900'>
                     <th className='px-4 py-3'>Tanggal</th>
                     <th className='px-4 py-3'>No</th>
                     <th className='px-4 py-3'>Uraian</th>
@@ -239,8 +243,8 @@ export function BuktiTransaksiPage() {
                     const isExpenseWithoutProof = Number(row.pengeluaran || 0) > 0 && attachments.length === 0;
                     return (
                       <tr key={row.id} className='bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/70'>
-                        <td className='whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300'>{formatDate(row.tanggal)}</td>
-                        <td className='px-4 py-3 font-mono text-xs text-slate-500'>{row.no || '-'}</td>
+                        <td className='whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300'>{formatShortDate(row.tanggal)}</td>
+                        <td className='px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400'>{row.no || '-'}</td>
                         <td className='min-w-[260px] px-4 py-3'>
                           <p className='font-medium text-slate-900 dark:text-white'>{row.uraian || '-'}</p>
                           <p className='text-xs text-slate-500 dark:text-slate-400'>{row.mataAnggaran || '-'}</p>

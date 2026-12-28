@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MenuLainnya } from '@/components/ui/menu-lainnya';
 import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle } from '@/components/ui/dialog';
-import { Search, ChevronRight, ChevronDown, Download, Upload, FileSpreadsheet, RotateCcw, Layers3, Target, Activity, Scale } from 'lucide-react';
+import { Search, ChevronRight, ChevronDown, Download, Upload, FileSpreadsheet, RotateCcw, Layers3, Target, Activity, Scale, Percent } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { can } from '@/lib/permissions';
 import type { BatangTubuhDetailRow, BatangTubuhItem, BatangTubuhProgram, KodeAnggaranItem } from '@/types';
@@ -667,7 +667,7 @@ export function BatangTubuhPage() {
         <div className="mb-3">
           <p className="text-sm text-slate-600">File: {importPreviewPath || '-'}</p>
           <p className="text-sm text-slate-600">Total baris preview: {importPreviewRows.length}</p>
-          <p className="text-xs text-slate-500">Format: Kode Anggaran, Mata Anggaran, Program, Keterangan, Jumlah</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Format: Kode Anggaran, Mata Anggaran, Program, Keterangan, Jumlah</p>
         </div>
         <div className="overflow-auto max-h-60 border rounded">
           <table className="w-full text-sm">
@@ -947,7 +947,7 @@ export function BatangTubuhPage() {
     return (
       <>
       <div className="space-y-6">
-        <PageHeader title="Anggaran vs Realisasi" detail={<>Bandingkan anggaran dengan transaksi per kode (Batang Tubuh) Tahun {tahunAktif}</>}>
+        <PageHeader title="Batang Tubuh" detail={<>Bandingkan anggaran dengan realisasi per kode Tahun {tahunAktif}</>}>
           <Button variant="outline" onClick={handleSyncFromMasterKode} disabled={isYearLocked || !canInput}>
             <Layers3 className="mr-2 h-4 w-4" /> Sinkron Master
           </Button>
@@ -979,12 +979,12 @@ export function BatangTubuhPage() {
     <>
     <div className="space-y-6">
       {/* Header */}
-      <PageHeader title="Anggaran vs Realisasi" detail={<>Bandingkan anggaran dengan transaksi per kode (Batang Tubuh) Tahun {tahunAktif}</>}>
+      <PageHeader title="Batang Tubuh" detail={<>Bandingkan anggaran dengan realisasi per kode Tahun {tahunAktif}</>}>
         <ReportPrintButton title={`Batang_Tubuh_${jenis}_${tahunAktif}`} />
         <Button variant="outline" onClick={handleExport}>
           <Download className="mr-2 h-4 w-4" /> Export Excel
         </Button>
-        <Button disabled={isYearLocked || !canInput} onClick={async () => {
+        <Button variant="outline" disabled={isYearLocked || !canInput} onClick={async () => {
           openImportPreview();
         }}>
           <Upload className="mr-2 h-4 w-4" /> Import
@@ -1140,7 +1140,7 @@ export function BatangTubuhPage() {
         <StatCard title="Total Dianggarkan" value={formatCurrency(grandTotal.dianggarkan)} icon={<Target className='h-4 w-4' />} tone='info' />
         <StatCard title="Total Realisasi" value={formatCurrency(grandTotal.realisasi)} icon={<Activity className='h-4 w-4' />} tone='good' />
         <StatCard title="Lebih / Kurang" value={formatTargetVariance(grandTotal.selisih)} icon={<Scale className='h-4 w-4' />} tone={grandTotal.selisih >= 0 ? 'good' : 'bad'} />
-        <StatCard title="Anggaran Terealisasi" value={<>{operationalSummary.realizationRate}%</>} detail={<>{operationalSummary.groups} kelompok, {operationalSummary.detailRows} kode</>} />
+        <StatCard title="Anggaran Terealisasi" value={<>{operationalSummary.realizationRate}%</>} detail={<>{operationalSummary.groups} kelompok, {operationalSummary.detailRows} kode</>} icon={<Percent className='h-4 w-4' />} progress={operationalSummary.realizationRate} />
       </div>
       <Dialog open={templatePreviewOpen} onOpenChange={(v) => setTemplatePreviewOpen(v)} draggable>
         <DialogHeader draggable>
@@ -1194,8 +1194,8 @@ export function BatangTubuhPage() {
         <DialogContent>
           <div className="mb-2">
             <p className="text-sm">Ditemukan masalah saat memuat data Batang Tubuh.</p>
-            <p className="text-sm text-slate-500">Jumlah baris file: {validationReport?.total ?? '-'}</p>
-            <p className="text-sm text-slate-500">Masalah terdeteksi: {validationReport?.errors?.length ?? 0}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Jumlah baris file: {validationReport?.total ?? '-'}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Masalah terdeteksi: {validationReport?.errors?.length ?? 0}</p>
           </div>
           <div className="overflow-auto max-h-48 border rounded p-2 bg-yellow-50">
             <pre className="text-xs font-mono">{JSON.stringify((validationReport?.errors || []).slice(0,20), null, 2)}</pre>
@@ -1255,13 +1255,13 @@ export function BatangTubuhPage() {
           <div className="overflow-auto max-h-[70vh]">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b-2 border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-left text-xs font-medium text-slate-500 uppercase sticky top-0 z-10">
+                <tr className="border-b-2 border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-left text-xs font-medium text-slate-500 dark:text-slate-300 uppercase sticky top-0 z-10">
                   <th className="sticky top-0 z-10 px-4 py-2 w-8 bg-slate-50 dark:bg-slate-700"></th>
                   <th className="sticky top-0 z-10 px-4 py-2 bg-slate-50 dark:bg-slate-700">Kode Anggaran</th>
                   <th className="sticky top-0 z-10 px-4 py-2 bg-slate-50 dark:bg-slate-700">Mata Anggaran</th>
                   {showDianggarkan && <th className="sticky top-0 z-10 px-4 py-2 text-right text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/40 border-l border-blue-200 dark:border-blue-800">DIANGGARKAN</th>}
                   {showRealisasi && <th className="sticky top-0 z-10 px-4 py-2 text-right text-xs font-bold text-green-700 dark:text-green-300 bg-green-100 dark:bg-green-900/40 border-l border-green-200 dark:border-green-800">REALISASI</th>}
-                  {(showDianggarkan && showRealisasi) && <th className="sticky top-0 z-10 px-4 py-2 text-right text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-700">LEBIH / KURANG</th>}
+                  {(showDianggarkan && showRealisasi) && <th className="sticky top-0 z-10 px-4 py-2 text-right whitespace-nowrap text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-700">LEBIH / KURANG</th>}
                   <th className="sticky top-0 z-10 px-4 py-2 w-12 bg-slate-50 dark:bg-slate-700"></th>
                 </tr>
               </thead>
@@ -1289,27 +1289,29 @@ export function BatangTubuhPage() {
                         onClick={() => setExpandedKode(isExpanded ? null : bt.kode)}
                       >
                         <td className="px-4 py-2">
-                          {isExpanded ? <ChevronDown className="h-4 w-4 text-slate-500" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
+                          {isExpanded ? <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
                         </td>
                         <td className="px-4 py-2">
                           <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{bt.kode}</span>
                         </td>
                         <td className="px-4 py-2">
                           <span className="font-semibold text-slate-900 dark:text-white">{bt.nama}</span>
-                          <span className="text-xs text-slate-400 dark:text-slate-500 ml-2">({bt.subSeksiNama})</span>
+                          {bt.subSeksiNama && bt.subSeksiNama.toLowerCase() !== jenis && (
+                            <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{bt.subSeksiNama}</span>
+                          )}
                         </td>
                         {showDianggarkan && (
-                          <td className="px-4 py-2 text-right font-mono font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-900/20 border-l border-blue-100 dark:border-blue-900">
+                          <td className="px-4 py-2 whitespace-nowrap text-right font-mono font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-900/20 border-l border-blue-100 dark:border-blue-900">
                             {t.dianggarkan > 0 ? formatCurrency(t.dianggarkan) : '—'}
                           </td>
                         )}
                         {showRealisasi && (
-                          <td className="px-4 py-2 text-right font-mono font-semibold text-green-700 dark:text-green-300 bg-green-50/80 dark:bg-green-900/20 border-l border-green-100 dark:border-green-900">
+                          <td className="px-4 py-2 whitespace-nowrap text-right font-mono font-semibold text-green-700 dark:text-green-300 bg-green-50/80 dark:bg-green-900/20 border-l border-green-100 dark:border-green-900">
                             {t.realisasi > 0 ? formatCurrency(t.realisasi) : '—'}
                           </td>
                         )}
                         {showDianggarkan && showRealisasi && (
-                          <td className={`px-4 py-2 text-right font-mono font-bold ${t.selisih >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
+                          <td className={`px-4 py-2 whitespace-nowrap text-right font-mono font-bold ${t.selisih >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
                             {t.selisih !== 0 ? formatTargetVariance(t.selisih) : '—'}
                           </td>
                         )}
@@ -1340,17 +1342,17 @@ export function BatangTubuhPage() {
                                 )}
                               </td>
                               {showDianggarkan && (
-                                <td className="px-4 py-2 text-right font-mono text-blue-600 dark:text-blue-400 bg-blue-50/80 dark:bg-blue-900/20 border-l border-blue-100 dark:border-blue-900">
+                                <td className="px-4 py-2 whitespace-nowrap text-right font-mono text-blue-600 dark:text-blue-400 bg-blue-50/80 dark:bg-blue-900/20 border-l border-blue-100 dark:border-blue-900">
                                   <span className="inline-block">{dr.dianggarkan > 0 ? formatCurrency(dr.dianggarkan) : '—'}</span>
                                 </td>
                               )}
                               {showRealisasi && (
-                                <td className="px-4 py-2 text-right font-mono text-green-600 dark:text-green-400 bg-green-50/80 dark:bg-green-900/20 border-l border-green-100 dark:border-green-900">
+                                <td className="px-4 py-2 whitespace-nowrap text-right font-mono text-green-700 dark:text-green-400 bg-green-50/80 dark:bg-green-900/20 border-l border-green-100 dark:border-green-900">
                                   {drRealisasi > 0 ? formatCurrency(drRealisasi) : '—'}
                                 </td>
                               )}
                               {showDianggarkan && showRealisasi && (
-                                <td className={`px-4 py-2 text-right font-mono ${drSelisih >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                <td className={`px-4 py-2 whitespace-nowrap text-right font-mono ${drSelisih >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                                   {drSelisih !== 0 ? formatTargetVariance(drSelisih) : '—'}
                                 </td>
                               )}

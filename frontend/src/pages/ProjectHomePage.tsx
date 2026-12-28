@@ -161,12 +161,12 @@ export function ProjectHomePage() {
     }
     const electronAPI = getElectronAPI();
     if (!electronAPI?.openRecentProject) {
-      toast.error('Buka recent project hanya tersedia di aplikasi desktop Electron.');
+      toast.error('Buka project terakhir hanya tersedia di aplikasi desktop Electron.');
       return;
     }
     if (hasUnsavedChanges) {
       const lanjut = await confirm({
-        title: 'Buka recent project?',
+        title: 'Buka project ini?',
         description: 'Ada perubahan belum disimpan. Auto backup akan dibuat sebelum membuka project lain.',
         confirmText: 'Buka Project',
         tone: 'warning',
@@ -179,7 +179,7 @@ export function ProjectHomePage() {
       try {
         restoreSnapshotData(result.data);
       } catch {
-        toast.error('Recent project tidak valid.', {
+        toast.error('File project tidak valid.', {
           description: 'File mungkin korup atau sudah diubah.',
         });
         return;
@@ -191,7 +191,7 @@ export function ProjectHomePage() {
       addAuditLog('Buka Recent Project', 'Project', result.path || project.path, result.path || project.path);
       toast.success('Project berhasil dibuka.', { description: result.path || project.path });
     } else {
-      toast.error(result.error || 'Recent project tidak bisa dibuka.', {
+      toast.error(result.error || 'Project tidak bisa dibuka.', {
         description: 'File mungkin sudah dipindahkan atau dihapus.',
       });
     }
@@ -308,12 +308,12 @@ export function ProjectHomePage() {
       <div className='grid gap-4 xl:grid-cols-2'>
         <Card>
           <CardHeader>
-            <CardTitle className='text-base'>Recent Projects</CardTitle>
+            <CardTitle className='text-base'>Project Terakhir</CardTitle>
             <p className='mt-1 text-sm text-slate-500 dark:text-slate-400'>Project yang terakhir dibuka atau disimpan dari perangkat ini.</p>
           </CardHeader>
           <CardContent>
             {recentProjects.length === 0 ? (
-              <AppStateMessage title='Belum ada recent project' detail='Project yang dibuka atau disimpan akan muncul di sini.' compact />
+              <AppStateMessage title='Belum ada project terakhir' detail='Project yang dibuka atau disimpan akan muncul di sini.' compact />
             ) : (
               <div className='divide-y divide-slate-100 rounded-md border border-slate-200 dark:divide-slate-700 dark:border-slate-700'>
                 {recentProjects.map((project) => (
@@ -321,7 +321,7 @@ export function ProjectHomePage() {
                     <button className='min-w-0 text-left' onClick={() => handleOpenRecentProject(project)}>
                       <p className='truncate font-semibold text-slate-900 hover:text-blue-700 dark:text-white dark:hover:text-blue-300'>{project.name}</p>
                       <p className='truncate text-sm text-slate-500 dark:text-slate-400' title={project.path}>{project.path}</p>
-                      <p className='mt-0.5 text-xs text-slate-400 dark:text-slate-500'>Terakhir dibuka {formatDate(project.openedAt)}</p>
+                      <p className='mt-0.5 text-xs text-slate-500 dark:text-slate-400'>Terakhir dibuka {formatDate(project.openedAt)}</p>
                     </button>
                     <Button variant='ghost' size='icon' onClick={() => handleRemoveRecentProject(project.path)} title='Hapus dari recent'>
                       <X className='h-4 w-4' />

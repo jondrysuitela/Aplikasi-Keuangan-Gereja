@@ -13,7 +13,7 @@ import { useAppVersion } from '@/lib/appVersion';
 import { gantiTema, useTemaGelap } from '@/lib/tema';
 import { toast } from 'sonner';
 import { createAutoBackup, listProjectBackups, readProjectBackup, restoreSnapshotData, saveProjectBackup, showBackupInFolder, type ProjectBackupInfo } from '@/lib/projectSnapshot';
-import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
+import { getCekDataIssues, getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
 import { generateRecoveryCode, hashPassword } from '@/lib/password';
 import { roleLabel } from '@/lib/permissions';
 import { getElectronAPI } from '@/lib/electron';
@@ -123,6 +123,7 @@ export function PengaturanPage() {
   const validationSummary = summarizeValidationForExport(
     getDoorscrieftValidationIssues(doorscrieftTransaksis, kodeAnggarans, tahunAktif),
   );
+  const jumlahPeringatan = summarizeValidationForExport(getCekDataIssues(doorscrieftTransaksis, kodeAnggarans, tahunAktif)).warnings;
   const closeBookRows = doorscrieftTransaksis.filter((row) => {
     const tanggal = new Date(row.tanggal);
     return !Number.isNaN(tanggal.getTime()) && tanggal.getFullYear() === tahunAktif;
@@ -493,7 +494,7 @@ export function PengaturanPage() {
         <ControlMetric
           title='Validasi'
           value={validationSummary.errors > 0 ? `${validationSummary.errors} error` : 'Siap'}
-          detail={`${validationSummary.warnings} peringatan data`}
+          detail={`${jumlahPeringatan} peringatan data`}
           ok={validationSummary.errors === 0}
         />
       </div>
@@ -503,7 +504,7 @@ export function PengaturanPage() {
           <div className='flex items-start justify-between gap-3'>
             <div>
               <CardTitle className='flex items-center gap-2'>
-                <Shield className='h-5 w-5 text-slate-500' />
+                <Shield className='h-5 w-5 text-slate-500 dark:text-slate-400' />
                 Kesehatan Aplikasi
               </CardTitle>
               <CardDescription>Status project, backup, validasi data, dan versi aplikasi</CardDescription>
@@ -523,7 +524,7 @@ export function PengaturanPage() {
             <HealthItem
               ok={validationSummary.errors === 0}
               title='Validasi Data'
-              detail={`${validationSummary.errors} error, ${validationSummary.warnings} peringatan`}
+              detail={`${validationSummary.errors} error, ${jumlahPeringatan} peringatan`}
             />
             <HealthItem
               ok={backups.length > 0}
@@ -557,7 +558,7 @@ export function PengaturanPage() {
         <Card hidden={tab !== 'profile'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
-              <Building2 className='h-5 w-5 text-slate-500' />
+              <Building2 className='h-5 w-5 text-slate-500 dark:text-slate-400' />
               Identitas Gereja
             </CardTitle>
             <CardDescription>Informasi nama gereja, klasis, dan jemaat</CardDescription>
@@ -648,7 +649,7 @@ export function PengaturanPage() {
         <Card hidden={tab !== 'profile'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
-              <Palette className='h-5 w-5 text-slate-500' />
+              <Palette className='h-5 w-5 text-slate-500 dark:text-slate-400' />
               Tampilan Aplikasi
             </CardTitle>
             <CardDescription>Nama, tema, dan tahun aktif aplikasi</CardDescription>
@@ -674,7 +675,7 @@ export function PengaturanPage() {
             <div className='pt-2 border-t dark:border-slate-700'>
               <div className='mb-3'>
                 <p className='text-sm font-medium text-slate-700 dark:text-slate-200'>Background Login</p>
-                <p className='text-xs text-slate-500'>Upload foto untuk mengganti background halaman login</p>
+                <p className='text-xs text-slate-500 dark:text-slate-400'>Upload foto untuk mengganti background halaman login</p>
               </div>
               <div className='overflow-hidden rounded-lg border border-slate-200 bg-gradient-to-br from-purple-700 to-fuchsia-900 p-2 dark:border-slate-700'>
                 <div className='grid h-36 overflow-hidden rounded-md bg-white shadow-sm sm:grid-cols-[0.42fr_0.58fr]'>
@@ -716,8 +717,8 @@ export function PengaturanPage() {
 
             <div className='flex items-center justify-between pt-2 border-t'>
               <div>
-                <p className='text-sm font-medium text-slate-700'>Tema Gelap</p>
-                <p className='text-xs text-slate-500'>Aktifkan mode tampilan gelap</p>
+                <p className='text-sm font-medium text-slate-700 dark:text-slate-200'>Tema Gelap</p>
+                <p className='text-xs text-slate-500 dark:text-slate-400'>Aktifkan mode tampilan gelap</p>
               </div>
               <Button variant='outline' size='sm' onClick={gantiTema}>
                 {darkMode ? <Moon className='h-4 w-4 mr-2' /> : <Sun className='h-4 w-4 mr-2' />}
@@ -732,7 +733,7 @@ export function PengaturanPage() {
         <Card hidden={tab !== 'access'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
-              <Shield className='h-5 w-5 text-slate-500' />
+              <Shield className='h-5 w-5 text-slate-500 dark:text-slate-400' />
               Admin & Keamanan
             </CardTitle>
             <CardDescription>Ubah username dan password untuk login</CardDescription>
@@ -773,7 +774,7 @@ export function PengaturanPage() {
         <Card hidden={tab !== 'access'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
-              <Shield className='h-5 w-5 text-slate-500' />
+              <Shield className='h-5 w-5 text-slate-500 dark:text-slate-400' />
               Akun & Role
             </CardTitle>
             <CardDescription>Kelola akun lokal untuk admin dan bendahara</CardDescription>
@@ -787,7 +788,7 @@ export function PengaturanPage() {
         <Card hidden={tab !== 'year'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
-              <CalendarCheck className='h-5 w-5 text-slate-500' />
+              <CalendarCheck className='h-5 w-5 text-slate-500 dark:text-slate-400' />
               Tutup Buku Tahunan
             </CardTitle>
             <CardDescription>Finalisasi tahun berjalan, kunci data, dan lanjutkan ke tahun anggaran berikutnya</CardDescription>
@@ -854,7 +855,7 @@ export function PengaturanPage() {
         <Card hidden={tab !== 'project'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
-              <Database className='h-5 w-5 text-slate-500' />
+              <Database className='h-5 w-5 text-slate-500 dark:text-slate-400' />
               Database
             </CardTitle>
             <CardDescription>Backup, restore, dan hapus data aplikasi</CardDescription>
@@ -863,7 +864,7 @@ export function PengaturanPage() {
             <div className='flex items-center justify-between'>
               <div>
                 <p className='text-sm font-medium text-slate-700 dark:text-slate-200'>Backup Project</p>
-                <p className='text-xs text-slate-500'>Simpan snapshot lengkap sebagai file .gpm</p>
+                <p className='text-xs text-slate-500 dark:text-slate-400'>Simpan snapshot lengkap sebagai file .gpm</p>
               </div>
               <Button variant='outline' size='sm' onClick={handleNativeBackup}>
                 <HardDrive className='h-4 w-4 mr-2' /> Simpan
@@ -879,8 +880,8 @@ export function PengaturanPage() {
 
             <div className='flex items-center justify-between'>
               <div>
-                <p className='text-sm font-medium text-slate-700'>Backup Data</p>
-                <p className='text-xs text-slate-500'>Download semua data dalam format JSON</p>
+                <p className='text-sm font-medium text-slate-700 dark:text-slate-200'>Backup Data</p>
+                <p className='text-xs text-slate-500 dark:text-slate-400'>Download semua data dalam format JSON</p>
               </div>
               <Button variant='outline' size='sm' onClick={handleBackup}>
                 <Download className='h-4 w-4 mr-2' /> Download
@@ -889,8 +890,8 @@ export function PengaturanPage() {
 
             <div className='flex items-center justify-between pt-2 border-t'>
               <div>
-                <p className='text-sm font-medium text-slate-700'>Restore Data</p>
-                <p className='text-xs text-slate-500'>Upload file backup untuk memulihkan data</p>
+                <p className='text-sm font-medium text-slate-700 dark:text-slate-200'>Restore Data</p>
+                <p className='text-xs text-slate-500 dark:text-slate-400'>Upload file backup untuk memulihkan data</p>
               </div>
               <Button variant='outline' size='sm' onClick={handleRestore}>
                 <Upload className='h-4 w-4 mr-2' /> Upload
@@ -899,8 +900,8 @@ export function PengaturanPage() {
 
             <div className='flex items-center justify-between pt-2 border-t'>
               <div>
-                <p className='text-sm font-medium text-red-600'>Hapus Semua Data</p>
-                <p className='text-xs text-slate-500'>Hapus seluruh data dari aplikasi secara permanen</p>
+                <p className='text-sm font-medium text-red-600 dark:text-red-400'>Hapus Semua Data</p>
+                <p className='text-xs text-slate-500 dark:text-slate-400'>Hapus seluruh data dari aplikasi secara permanen</p>
               </div>
               <Button variant='destructive' size='sm' onClick={handleClearData}>
                 <Trash2 className='h-4 w-4 mr-2' /> Hapus
@@ -915,7 +916,7 @@ export function PengaturanPage() {
           <div className='flex items-start justify-between gap-3'>
             <div>
               <CardTitle className='flex items-center gap-2'>
-                <HardDrive className='h-5 w-5 text-slate-500' />
+                <HardDrive className='h-5 w-5 text-slate-500 dark:text-slate-400' />
                 Riwayat Backup
               </CardTitle>
               <CardDescription>Backup otomatis disimpan sebelum aksi berisiko seperti import, restore, dan hapus data</CardDescription>
@@ -932,7 +933,7 @@ export function PengaturanPage() {
         </CardHeader>
         <CardContent>
           {backups.length === 0 ? (
-            <p className='rounded-md border border-dashed p-4 text-sm text-slate-500 dark:border-slate-700'>
+            <p className='rounded-md border border-dashed p-4 text-sm text-slate-500 dark:text-slate-400 dark:border-slate-700'>
               {loadingBackups ? 'Memuat backup...' : 'Belum ada backup otomatis.'}
             </p>
           ) : (
@@ -941,9 +942,9 @@ export function PengaturanPage() {
                 <div key={backup.path} className='grid gap-3 px-3 py-3 text-sm lg:grid-cols-[1fr_170px_170px]'>
                   <div className='min-w-0'>
                     <p className='truncate font-medium text-slate-900 dark:text-white' title={backup.name}>{backup.name}</p>
-                    <p className='mt-1 truncate text-xs text-slate-500' title={backup.path}>{backup.path}</p>
+                    <p className='mt-1 truncate text-xs text-slate-500 dark:text-slate-400' title={backup.path}>{backup.path}</p>
                   </div>
-                  <div className='text-xs text-slate-500'>
+                  <div className='text-xs text-slate-500 dark:text-slate-400'>
                     <p>{new Date(backup.updatedAt).toLocaleString('id-ID')}</p>
                     <p>{Math.max(1, Math.round(backup.size / 1024))} KB</p>
                   </div>
@@ -965,7 +966,7 @@ export function PengaturanPage() {
       <Card hidden={tab !== 'master'}>
         <CardHeader>
           <CardTitle className='flex items-center gap-2'>
-            <Database className='h-5 w-5 text-slate-500' />
+            <Database className='h-5 w-5 text-slate-500 dark:text-slate-400' />
             Master Kode Anggaran
           </CardTitle>
           <CardDescription>Kelola dan audit kode anggaran yang dipakai Buku Kas, Batang Tubuh, Realisasi, dan laporan</CardDescription>
@@ -979,34 +980,34 @@ export function PengaturanPage() {
       <Card hidden={tab !== 'status'}>
         <CardHeader>
           <CardTitle className='flex items-center gap-2'>
-            <Info className='h-5 w-5 text-slate-500' />
+            <Info className='h-5 w-5 text-slate-500 dark:text-slate-400' />
             Tentang Aplikasi
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm'>
             <div className='flex justify-between py-2 border-b dark:border-slate-700'>
-              <span className='text-slate-500'>Aplikasi</span>
+              <span className='text-slate-500 dark:text-slate-400'>Aplikasi</span>
               <span className='font-medium dark:text-white'>Keuangan Gereja</span>
             </div>
             <div className='flex justify-between py-2 border-b dark:border-slate-700'>
-              <span className='text-slate-500'>Versi</span>
+              <span className='text-slate-500 dark:text-slate-400'>Versi</span>
               <span className='font-medium dark:text-white'>{appVersion}</span>
             </div>
             <div className='flex justify-between py-2 border-b dark:border-slate-700'>
-              <span className='text-slate-500'>Developer</span>
+              <span className='text-slate-500 dark:text-slate-400'>Developer</span>
               <span className='font-medium dark:text-white'>Jondry Suitela</span>
             </div>
             <div className='flex justify-between py-2 border-b dark:border-slate-700'>
-              <span className='text-slate-500'>User Aktif</span>
+              <span className='text-slate-500 dark:text-slate-400'>User Aktif</span>
               <span className='font-medium dark:text-white'>{user?.name || 'Administrator'}</span>
             </div>
             <div className='flex justify-between py-2 border-b dark:border-slate-700'>
-              <span className='text-slate-500'>Role</span>
+              <span className='text-slate-500 dark:text-slate-400'>Role</span>
               <span className='font-medium capitalize dark:text-white'>{user?.role || 'admin'}</span>
             </div>
             <div className='flex justify-between py-2 border-b dark:border-slate-700'>
-              <span className='text-slate-500'>Jemaat</span>
+              <span className='text-slate-500 dark:text-slate-400'>Jemaat</span>
               <span className='font-medium dark:text-white'>{namaJemaat}</span>
             </div>
           </div>
@@ -1018,7 +1019,7 @@ export function PengaturanPage() {
           <div className='flex items-start justify-between gap-3'>
             <div>
               <CardTitle className='flex items-center gap-2'>
-                <History className='h-5 w-5 text-slate-500' />
+                <History className='h-5 w-5 text-slate-500 dark:text-slate-400' />
                 Riwayat Aktivitas
               </CardTitle>
               <CardDescription>Catatan aktivitas penting seperti backup, restore, export, dan kunci tahun</CardDescription>
@@ -1055,7 +1056,7 @@ export function PengaturanPage() {
         </CardHeader>
         <CardContent>
           {auditLogs.length === 0 ? (
-            <p className='rounded-md border border-dashed p-4 text-sm text-slate-500 dark:border-slate-700'>Belum ada aktivitas tercatat.</p>
+            <p className='rounded-md border border-dashed p-4 text-sm text-slate-500 dark:text-slate-400 dark:border-slate-700'>Belum ada aktivitas tercatat.</p>
           ) : (
             <div className='max-h-80 divide-y overflow-y-auto rounded-md border dark:divide-slate-700 dark:border-slate-700'>
               {auditLogs.slice(0, 80).map((log) => (
@@ -1064,7 +1065,7 @@ export function PengaturanPage() {
                   <p className='min-w-0 truncate text-slate-600 dark:text-slate-300' title={log.newValue || log.entity}>
                     {log.entity}{log.newValue ? ` - ${log.newValue}` : ''}
                   </p>
-                  <p className='text-left text-xs text-slate-500 sm:text-right'>
+                  <p className='text-left text-xs text-slate-500 dark:text-slate-400 sm:text-right'>
                     {new Date(log.createdAt).toLocaleString('id-ID')}
                   </p>
                 </div>
@@ -1230,8 +1231,8 @@ function AdminForm() {
       ) : (
         <div className='space-y-2'>
           {adminPassword === 'admin123' && (
-            <p className='rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-700'>
-              Password legacy default terdeteksi. Ubah password untuk menyimpan credential sebagai hash.
+            <p className='rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'>
+              Password masih bawaan aplikasi. Klik Ubah dan ganti password supaya akun lebih aman.
             </p>
           )}
           <Button variant='outline' size='sm' onClick={() => setEditing(true)}>
@@ -1389,7 +1390,7 @@ function UserAccountsPanel() {
           <div key={account.id} className='flex items-center justify-between gap-3 rounded-md border p-3 text-sm dark:border-slate-700'>
             <div className='min-w-0'>
               <p className='font-medium text-slate-900 dark:text-white'>{account.name}</p>
-              <p className='text-xs text-slate-500'>{account.username} - {roleLabel(account.role)}{account.mustChangePassword ? ' - password default' : ''}</p>
+              <p className='text-xs text-slate-500 dark:text-slate-400'>{account.username} - {roleLabel(account.role)}{account.mustChangePassword ? ' - password default' : ''}</p>
             </div>
             <div className='flex gap-2'>
               <Button variant='outline' size='sm' onClick={() => startEdit(account)}>Ubah</Button>
@@ -1729,7 +1730,7 @@ function TambahKodeAnggaran() {
         />
       </div>
 
-      <div className='flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between'>
+      <div className='flex flex-col gap-3'>
         <div className='flex flex-col gap-3 lg:flex-row lg:items-center'>
           <Input
             className='lg:w-80'

@@ -109,3 +109,70 @@ export function summarizeValidationForExport(issues: DataValidationIssue[]) {
   const warnings = issues.filter((issue) => issue.level === 'warning').length;
   return { errors, warnings };
 }
+
+export type CekDataIssue = DataValidationIssue & { row?: DoorscrieftRowInput };
+
+/** Semua temuan halaman Cek Data: validasi export ditambah kejanggalan nominal dan bukti. */
+export function getCekDataIssues(
+  doorscrieftTransaksis: DoorscrieftRowInput[],
+  kodeAnggarans: KodeAnggaranItem[],
+  tahunAktif: number,
+) {
+  const nextIssues: CekDataIssue[] = [];
+  const barisPerId = new Map(doorscrieftTransaksis.map((row) => [row.id, row]));
+
+  getDoorscrieftValidationIssues(doorscrieftTransaksis, kodeAnggarans, tahunAktif).forEach((issue) => {
+    nextIssues.push({ ...issue, row: issue.rowId ? barisPerId.get(issue.rowId) : undefined });
+  });
+
+  doorscrieftTransaksis.forEach((row, index) => {
+    const issuePrefix = row.id || String(index);
+    const kode = normalizeKode(row.kodeAnggaran);
+    const penerimaan = Number(row.penerimaan || 0);
+    const pengeluaran = Number(row.pengeluaran || 0);
+    const hasPenerimaan = penerimaan !== 0;
+    const hasPengeluaran = pengeluaran !== 0;
+
+    if (penerimaan < 0 || pengeluaran < 0) {
+      nextIssues.push({
+        id: `${issuePrefix}-nominal-negatif`,
+        level: 'warning',
+        title: 'Nominal negatif',
+        detail: 'Nominal negatif perlu dicek ulang karena bisa memengaruhi total laporan.',
+        row,
+      });
+    }
+
+    if (kode.startsWith('I.') && hasPengeluaran) {
+      nextIssues.push({
+        id: `${issuePrefix}-pendapatan-pengeluaran`,
+        level: 'warning',
+        title: 'Kode pendapatan berisi pengeluaran',
+        detail: 'Kode berawalan I. biasanya dipakai untuk pendapatan, tetapi transaksi ini mengisi pengeluaran.',
+        row,
+      });
+    }
+
+    if (kode.startsWith('II.') && hasPenerimaan) {
+      nextIssues.push({
+        id: `${issuePrefix}-pengeluaran-penerimaan`,
+        level: 'warning',
+        title: 'Kode pengeluaran berisi penerimaan',
+        detail: 'Kode berawalan II. biasanya dipakai untuk pengeluaran, tetapi transaksi ini mengisi penerimaan.',
+        row,
+      });
+    }
+
+    if (hasPengeluaran && (!Array.isArray(row.attachments) || row.attachments.length === 0)) {
+      nextIssues.push({
+        id: `${issuePrefix}-pengeluaran-tanpa-bukti`,
+        level: 'warning',
+        title: 'Pengeluaran tanpa bukti',
+        detail: 'Transaksi pengeluaran sebaiknya memiliki lampiran bukti/kuitansi untuk kebutuhan audit.',
+        row,
+      });
+    }
+  });
+
+  return nextIssues;
+}

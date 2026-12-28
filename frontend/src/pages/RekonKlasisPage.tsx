@@ -599,8 +599,8 @@ export function RekonKlasisPage() {
                   {Object.entries(annualYears).sort(([a],[b]) => Number(b)-Number(a)).map(([year, data]) => (
                     <div key={year} className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/50">
                       <span className="font-semibold text-slate-700 dark:text-slate-300">{year}</span>
-                      <span className="text-slate-500">P: {formatCurrency(data.pemasukanMurni)}</span>
-                      <span className="text-slate-500">B: {formatCurrency(data.pengeluaranMurni)}</span>
+                      <span className="text-slate-500 dark:text-slate-400">P: {formatCurrency(data.pemasukanMurni)}</span>
+                      <span className="text-slate-500 dark:text-slate-400">B: {formatCurrency(data.pengeluaranMurni)}</span>
                       <span className="text-blue-600 dark:text-blue-400 font-semibold">Otomatis</span>
                     </div>
                   ))}

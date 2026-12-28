@@ -12,7 +12,7 @@ import { RINCIAN_PATHS } from '@/lib/rincianPaths';
 import { getReleaseNote } from '@/lib/releaseNotes';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
-import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import {
   LayoutDashboard,
@@ -77,7 +77,7 @@ const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
     label: 'Anggaran',
     items: [
       { name: 'Susun Anggaran', hint: 'Dianggarkan', href: '/dianggarkan', icon: Calculator },
-      { name: 'Anggaran vs Realisasi', hint: 'Batang Tubuh', href: '/batang-tubuh', icon: Scale },
+      { name: 'Batang Tubuh', hint: 'Bandingkan anggaran dengan realisasi per kode', href: '/batang-tubuh', icon: Scale },
       { name: 'Sub Seksi', href: '/sub-seksi', icon: Users },
     ],
   },
@@ -197,6 +197,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const currentRelease = getReleaseNote(appVersion);
   const confirm = useConfirm();
   const isCurrentYearLocked = lockedYears.includes(tahunAktif);
+  // Angka merah di menu Cek Data: error yang harus dibereskan sebelum laporan.
+  const transaksiDicek = useDeferredValue(doorscrieftTransaksis);
+  const jumlahError = useMemo(
+    () => summarizeValidationForExport(getDoorscrieftValidationIssues(transaksiDicek, kodeAnggarans, tahunAktif)).errors,
+    [transaksiDicek, kodeAnggarans, tahunAktif],
+  );
   const userRole = user?.role;
   const canInput = can(userRole, 'input');
   const canExport = can(userRole, 'export');
@@ -743,16 +749,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <p className={cn('px-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400', ringkas && 'lg:hidden')}>{group.label}</p>
                 {items.map((item) => {
                   const isActive = (item.paths || [item.href]).includes(location.pathname);
+                  const error = item.href === '/cek-data' ? jumlahError : 0;
                   return (
                     <Link
                       key={item.href}
                       to={item.href}
                       title={ringkas ? (item.hint ? `${item.name} (${item.hint})` : item.name) : item.hint}
-                      aria-label={item.name}
+                      aria-label={error > 0 ? `${item.name}, ${error} error` : item.name}
                       aria-current={isActive ? 'page' : undefined}
                       onClick={() => setSidebarOpen(false)}
                       className={cn(
-                        'my-px flex h-7 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',
+                        'relative my-px flex h-7 items-center [@media(min-height:840px)]:h-8 [@media(min-height:940px)]:h-9 gap-3 rounded-md px-3 text-sm font-medium transition-colors',
                         ringkas && 'lg:justify-center lg:px-0',
                         isActive
                           ? 'bg-blue-600 text-white'
@@ -761,6 +768,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     >
                       <item.icon size={18} className='shrink-0' />
                       <span className={cn('truncate', ringkas && 'lg:hidden')}>{item.name}</span>
+                      {error > 0 && (
+                        <span
+                          title={`${error} error perlu dibereskan`}
+                          className={cn('ml-auto rounded-full bg-red-600 px-1.5 text-[11px] font-semibold leading-[18px] tabular-nums text-white', ringkas && 'lg:absolute lg:right-1 lg:top-0 lg:px-1 lg:text-[9px] lg:leading-[14px]')}
+                        >
+                          {error > 99 ? '99+' : error}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}

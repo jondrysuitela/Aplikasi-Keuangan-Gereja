@@ -188,10 +188,19 @@ export function RekonsiliasiPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {totalSaldo >= 0 ? (
+          {totalSaldo === 0 ? (
+            <div className='rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900'>
+              <p className='font-medium text-slate-800 dark:text-slate-200'>{cumulativeData.totalPemasukan === 0 ? 'Belum ada transaksi' : 'Saldo Nol'}</p>
+              <p className='mt-1 text-sm text-slate-600 dark:text-slate-400'>
+                {cumulativeData.totalPemasukan === 0
+                  ? `Belum ada pemasukan atau pengeluaran dari Januari sampai ${getMonthName(selectedBulan)} ${tahunAktif}.`
+                  : 'Akumulasi pemasukan sama dengan pengeluaran.'}
+              </p>
+            </div>
+          ) : totalSaldo > 0 ? (
             <div className='p-4 bg-green-50 dark:bg-green-900/30 rounded-lg border border-green-200 dark:border-green-800'>
               <p className='text-green-800 dark:text-green-300 font-medium'>Saldo Positif</p>
-              <p className='text-green-600 dark:text-green-400 text-sm mt-1'>Akumulasi pemasukan Januari sampai {getMonthName(selectedBulan)} {tahunAktif} lebih besar dari pengeluaran.</p>
+              <p className='text-green-700 dark:text-green-400 text-sm mt-1'>Akumulasi pemasukan Januari sampai {getMonthName(selectedBulan)} {tahunAktif} lebih besar dari pengeluaran.</p>
             </div>
           ) : (
             <div className='p-4 bg-red-50 dark:bg-red-900/30 rounded-lg border border-red-200 dark:border-red-800'>
@@ -206,7 +215,7 @@ export function RekonsiliasiPage() {
       <div className='grid gap-6 md:grid-cols-2'>
         <Card>
           <CardHeader>
-            <CardTitle className='text-green-600'>Pemasukan per Kode Anggaran - s.d. {getMonthName(selectedBulan)}</CardTitle>
+            <CardTitle className='text-green-700 dark:text-green-300'>Pemasukan per Kode Anggaran - s.d. {getMonthName(selectedBulan)}</CardTitle>
           </CardHeader>
           <CardContent>
             {detailPemasukan.length > 0 ? (
@@ -217,7 +226,7 @@ export function RekonsiliasiPage() {
                       <span className='font-mono text-xs text-slate-500 dark:text-slate-400'>{item.kode}</span>
                       <p className='text-sm text-slate-700 dark:text-slate-200'>{item.nama}</p>
                     </div>
-                    <span className='font-medium text-green-600 dark:text-green-400'>{formatCurrency(item.total)}</span>
+                    <span className='font-medium text-green-700 dark:text-green-400'>{formatCurrency(item.total)}</span>
                   </div>
                 ))}
               </div>
@@ -229,7 +238,7 @@ export function RekonsiliasiPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className='text-red-600'>Pengeluaran per Kode Anggaran - s.d. {getMonthName(selectedBulan)}</CardTitle>
+            <CardTitle className='text-red-700 dark:text-red-300'>Pengeluaran per Kode Anggaran - s.d. {getMonthName(selectedBulan)}</CardTitle>
           </CardHeader>
           <CardContent>
             {detailPengeluaran.length > 0 ? (

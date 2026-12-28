@@ -6,8 +6,8 @@ import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { useStore } from '@/stores';
-import { cn, formatCurrency } from '@/lib/utils';
-import { getDoorscrieftValidationIssues } from '@/lib/dataValidation';
+import { cn, formatCurrency, formatShortDate } from '@/lib/utils';
+import { getCekDataIssues } from '@/lib/dataValidation';
 import type { DoorscrieftRowInput } from '@/types';
 
 type ValidationLevel = 'error' | 'warning' | 'info';
@@ -24,10 +24,6 @@ function formatDate(value: Date | string | number) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString('id-ID');
-}
-
-function normalizeKode(value: unknown) {
-  return String(value || '').trim();
 }
 
 function escapeCsv(value: unknown) {
@@ -64,65 +60,10 @@ export function CekDataPage() {
   const [levelFilter, setLevelFilter] = useState<'all' | 'error' | 'warning'>('all');
   const [query, setQuery] = useState('');
 
-  const issues = useMemo<ValidationIssue[]>(() => {
-    const nextIssues: ValidationIssue[] = [];
-
-    getDoorscrieftValidationIssues(doorscrieftTransaksis, kodeAnggarans, tahunAktif).forEach((issue) => {
-      const row = doorscrieftTransaksis.find((item) => item.id === issue.rowId);
-      nextIssues.push({ ...issue, row });
-    });
-
-    doorscrieftTransaksis.forEach((row, index) => {
-      const issuePrefix = row.id || String(index);
-      const kode = normalizeKode(row.kodeAnggaran);
-      const penerimaan = Number(row.penerimaan || 0);
-      const pengeluaran = Number(row.pengeluaran || 0);
-      const hasPenerimaan = penerimaan !== 0;
-      const hasPengeluaran = pengeluaran !== 0;
-
-      if (penerimaan < 0 || pengeluaran < 0) {
-        nextIssues.push({
-          id: `${issuePrefix}-nominal-negatif`,
-          level: 'warning',
-          title: 'Nominal negatif',
-          detail: 'Nominal negatif perlu dicek ulang karena bisa memengaruhi total laporan.',
-          row,
-        });
-      }
-
-      if (kode.startsWith('I.') && hasPengeluaran) {
-        nextIssues.push({
-          id: `${issuePrefix}-pendapatan-pengeluaran`,
-          level: 'warning',
-          title: 'Kode pendapatan berisi pengeluaran',
-          detail: 'Kode berawalan I. biasanya dipakai untuk pendapatan, tetapi transaksi ini mengisi pengeluaran.',
-          row,
-        });
-      }
-
-      if (kode.startsWith('II.') && hasPenerimaan) {
-        nextIssues.push({
-          id: `${issuePrefix}-pengeluaran-penerimaan`,
-          level: 'warning',
-          title: 'Kode pengeluaran berisi penerimaan',
-          detail: 'Kode berawalan II. biasanya dipakai untuk pengeluaran, tetapi transaksi ini mengisi penerimaan.',
-          row,
-        });
-      }
-
-      if (hasPengeluaran && (!Array.isArray(row.attachments) || row.attachments.length === 0)) {
-        nextIssues.push({
-          id: `${issuePrefix}-pengeluaran-tanpa-bukti`,
-          level: 'warning',
-          title: 'Pengeluaran tanpa bukti',
-          detail: 'Transaksi pengeluaran sebaiknya memiliki lampiran bukti/kuitansi untuk kebutuhan audit.',
-          row,
-        });
-      }
-    });
-
-    return nextIssues;
-  }, [doorscrieftTransaksis, kodeAnggarans, tahunAktif]);
+  const issues = useMemo<ValidationIssue[]>(
+    () => getCekDataIssues(doorscrieftTransaksis, kodeAnggarans, tahunAktif),
+    [doorscrieftTransaksis, kodeAnggarans, tahunAktif],
+  );
 
   const activeYearRows = useMemo(() => {
     return doorscrieftTransaksis.filter((row) => {
@@ -214,7 +155,7 @@ export function CekDataPage() {
               {issueCounts.error > 0 ? <AlertTriangle className='h-5 w-5' /> : <ShieldCheck className='h-5 w-5' />}
             </div>
             <div>
-              <p className='text-xs uppercase tracking-wide text-slate-500'>Status Audit</p>
+              <p className='text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400'>Status Audit</p>
               <p className='text-lg font-bold text-slate-900 dark:text-white'>{auditStatus}</p>
               <p className='text-sm text-slate-500 dark:text-slate-400'>
                 {issueCounts.error > 0
@@ -227,8 +168,8 @@ export function CekDataPage() {
           </div>
           <div className='grid gap-2 text-sm text-slate-600 dark:text-slate-300 sm:grid-cols-3 lg:min-w-[520px]'>
             <span className='rounded-md bg-slate-50 px-3 py-2 dark:bg-slate-900'>Tahun aktif: <strong>{tahunAktif}</strong></span>
-            <span className='rounded-md bg-slate-50 px-3 py-2 dark:bg-slate-900'>Error: <strong className='text-red-600'>{issueCounts.error}</strong></span>
-            <span className='rounded-md bg-slate-50 px-3 py-2 dark:bg-slate-900'>Peringatan: <strong className='text-amber-600'>{issueCounts.warning}</strong></span>
+            <span className='rounded-md bg-slate-50 px-3 py-2 dark:bg-slate-900'>Error: <strong className={issueCounts.error > 0 ? 'text-red-700 dark:text-red-300' : ''}>{issueCounts.error}</strong></span>
+            <span className='rounded-md bg-slate-50 px-3 py-2 dark:bg-slate-900'>Peringatan: <strong className={issueCounts.warning > 0 ? 'text-amber-700 dark:text-amber-300' : ''}>{issueCounts.warning}</strong></span>
           </div>
         </CardContent>
       </Card>
@@ -335,15 +276,15 @@ export function CekDataPage() {
         </CardHeader>
         <CardContent className='grid gap-3 text-sm md:grid-cols-3'>
           <div className='rounded-md border bg-white p-3 dark:border-slate-700 dark:bg-slate-800'>
-            <p className='text-slate-500'>Total Penerimaan</p>
-            <p className='mt-1 font-bold text-green-600'>{formatCurrency(totalPenerimaan)}</p>
+            <p className='text-slate-500 dark:text-slate-400'>Total Penerimaan</p>
+            <p className='mt-1 font-bold text-green-700 dark:text-green-300'>{formatCurrency(totalPenerimaan)}</p>
           </div>
           <div className='rounded-md border bg-white p-3 dark:border-slate-700 dark:bg-slate-800'>
-            <p className='text-slate-500'>Total Pengeluaran</p>
-            <p className='mt-1 font-bold text-red-600'>{formatCurrency(totalPengeluaran)}</p>
+            <p className='text-slate-500 dark:text-slate-400'>Total Pengeluaran</p>
+            <p className='mt-1 font-bold text-red-700 dark:text-red-300'>{formatCurrency(totalPengeluaran)}</p>
           </div>
           <div className='rounded-md border bg-white p-3 dark:border-slate-700 dark:bg-slate-800'>
-            <p className='text-slate-500'>Master Kode Anggaran</p>
+            <p className='text-slate-500 dark:text-slate-400'>Master Kode Anggaran</p>
             <p className='mt-1 font-bold text-slate-900 dark:text-white'>{kodeAnggarans.length}</p>
           </div>
         </CardContent>
@@ -408,7 +349,7 @@ function IssueSection({
       </CardHeader>
       <CardContent>
         {issues.length === 0 ? (
-          <p className='py-4 text-sm text-slate-500'>{emptyText}</p>
+          <p className='py-4 text-sm text-slate-500 dark:text-slate-400'>{emptyText}</p>
         ) : (
           <div className='max-h-[520px] space-y-2 overflow-y-auto pr-1'>
             {issues.map((issue) => (
@@ -426,7 +367,7 @@ function IssueSection({
                 </div>
                 {issue.row && (
                   <div className='mt-3 grid gap-2 rounded bg-slate-50 p-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300 sm:grid-cols-2'>
-                    <p><span className='font-semibold'>Tanggal:</span> {formatDate(issue.row.tanggal)}</p>
+                    <p><span className='font-semibold'>Tanggal:</span> {formatShortDate(issue.row.tanggal)}</p>
                     <p><span className='font-semibold'>Kode:</span> {issue.row.kodeAnggaran || '-'}</p>
                     <p className='sm:col-span-2'><span className='font-semibold'>Uraian:</span> {issue.row.uraian || '-'}</p>
                     <p><span className='font-semibold'>Penerimaan:</span> {formatCurrency(Number(issue.row.penerimaan || 0))}</p>

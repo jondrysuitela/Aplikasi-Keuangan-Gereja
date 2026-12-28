@@ -1619,7 +1619,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
             </span>
           )}
           {undoCount > 0 && (
-            <span className='text-xs text-slate-400 dark:text-slate-500 select-none' title='Undo (Ctrl+Z)'>Ctrl+Z untuk undo</span>
+            <span className='text-xs text-slate-500 dark:text-slate-400 select-none' title='Undo (Ctrl+Z)'>Ctrl+Z untuk undo</span>
           )}
         </div>
         <div className='flex gap-2'>
@@ -1857,19 +1857,19 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
 
               <div className='grid grid-cols-2 gap-3'>
                 <div className='rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800'>
-                  <div className='text-slate-500'>Total baris</div>
+                  <div className='text-slate-500 dark:text-slate-400'>Total baris</div>
                   <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{previewResult.totalRows}</div>
                 </div>
                 <div className='rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800'>
-                  <div className='text-slate-500'>Baris valid</div>
+                  <div className='text-slate-500 dark:text-slate-400'>Baris valid</div>
                   <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{previewResult.validRows}</div>
                 </div>
                 <div className='rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800'>
-                  <div className='text-slate-500'>Baris bermasalah</div>
+                  <div className='text-slate-500 dark:text-slate-400'>Baris bermasalah</div>
                   <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{previewResult.invalidRows}</div>
                 </div>
                 <div className='rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800'>
-                  <div className='text-slate-500'>Total nominal</div>
+                  <div className='text-slate-500 dark:text-slate-400'>Total nominal</div>
                   <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{formatCurrency(previewResult.totalNominal)}</div>
                 </div>
               </div>
@@ -2135,7 +2135,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                         </td>
                         <td className='px-3 py-2 border-r dark:border-slate-600 text-xs'>{r.uraian}</td>
                         <td className='px-3 py-2 border-r dark:border-slate-600 text-xs text-center'>{r.kodeAnggaran}</td>
-                        <td className='px-3 py-2 border-r dark:border-slate-600 text-right text-green-600 dark:text-green-400 font-medium text-xs w-28'>
+                        <td className='px-3 py-2 border-r dark:border-slate-600 text-right text-green-700 dark:text-green-400 font-medium text-xs w-28'>
                           {Number(r.penerimaan || 0) > 0 ? formatCurrency(Number(r.penerimaan)) : ''}
                         </td>
                         <td className='px-3 py-2 border-r dark:border-slate-600 text-right text-red-600 dark:text-red-400 font-medium text-xs w-28'>
@@ -2191,13 +2191,13 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                         </td>
                         <td className='px-3 py-2 text-right w-20 print-hidden'>
                           <div className='flex justify-end gap-1'>
-                            <Button variant='ghost' size='icon' className='h-6 w-6' disabled={!canInput || isYearLocked} onClick={() => handleInsertBefore(r)} title='Sisip data sebelum baris ini'>
+                            <Button variant='ghost' size='icon' className='h-6 w-6' disabled={!canInput || isYearLocked} onClick={() => handleInsertBefore(r)} title='Sisip data sebelum baris ini' aria-label='Sisip data sebelum baris ini'>
                               <Plus className='h-3.5 w-3.5' />
                             </Button>
-                            <Button variant='ghost' size='icon' className='h-6 w-6' disabled={!canInput} onClick={() => handleEdit(r)}>
+                            <Button variant='ghost' size='icon' className='h-6 w-6' disabled={!canInput} onClick={() => handleEdit(r)} title='Ubah transaksi' aria-label='Ubah transaksi'>
                               <Edit2 className='h-3.5 w-3.5' />
                             </Button>
-                            <Button variant='ghost' size='icon' className='h-6 w-6' disabled={!canDelete} onClick={() => handleDelete(r.id)}>
+                            <Button variant='ghost' size='icon' className='h-6 w-6' disabled={!canDelete} onClick={() => handleDelete(r.id)} title='Hapus transaksi' aria-label='Hapus transaksi'>
                               <Trash2 className='h-3.5 w-3.5 text-red-500' />
                             </Button>
                           </div>
@@ -2224,7 +2224,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                     <tr className='bg-slate-50 dark:bg-slate-700 dark:text-white'>
                       <td colSpan={4} className='px-3 py-1.5 border-r dark:border-slate-600 text-right font-bold text-xs'>
                         JUMLAH TANGGAL HARI INI{' '}
-                        <span className='font-normal text-slate-400 dark:text-slate-500 text-[10px]' title='SUM of data rows'>=SUM(...)</span>
+                        <span className='font-normal text-slate-500 dark:text-slate-400 text-[10px]' title='SUM of data rows'>=SUM(...)</span>
                       </td>
                       <td className='px-3 py-1.5 border-r dark:border-slate-600 text-right font-bold text-green-700 dark:text-green-400 text-xs'>
                         {formatCurrency(summary.harian.p)}
@@ -2238,7 +2238,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                     <tr className='bg-slate-50 dark:bg-slate-700 dark:text-white'>
                       <td colSpan={4} className='px-3 py-1.5 border-r dark:border-slate-600 text-right font-bold text-xs'>
                         JUMLAH S/D TANGGAL{' '}
-                        <span className='font-normal text-slate-400 dark:text-slate-500 text-[10px]' title='Cumulative total for this lembar'>
+                        <span className='font-normal text-slate-500 dark:text-slate-400 text-[10px]' title='Cumulative total for this lembar'>
                           {activeLembar > 0 ? `=E${dateGroups.slice(0, activeLembar).reduce((acc, [, rows], _i) => acc + rows.length + 4, 1)}` : '=E2'}
                         </span>
                       </td>
@@ -2254,7 +2254,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                     <tr className='bg-slate-50 dark:bg-slate-700 dark:text-white border-b-2 border-slate-400 dark:border-slate-500'>
                       <td colSpan={4} className='px-3 py-1.5 border-r dark:border-slate-600 text-right font-bold text-xs'>
                         TOTAL{' '}
-                        <span className='font-normal text-slate-400 dark:text-slate-500 text-[10px]' title='JUMLAH S/D + JUMLAH HARI INI'>=S/D+HARI INI</span>
+                        <span className='font-normal text-slate-500 dark:text-slate-400 text-[10px]' title='JUMLAH S/D + JUMLAH HARI INI'>=S/D+HARI INI</span>
                       </td>
                       <td className='px-3 py-1.5 border-r dark:border-slate-600 text-right font-bold text-green-700 dark:text-green-400 text-xs'>
                         {formatCurrency(summary.total.p)}

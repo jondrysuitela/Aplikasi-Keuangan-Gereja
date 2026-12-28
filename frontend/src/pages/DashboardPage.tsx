@@ -2,10 +2,10 @@ import { lazy, Suspense, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
-import { cn, formatCurrency, getMonthName } from '@/lib/utils';
-import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
+import { cn, formatCurrency, formatShortDate, getMonthName } from '@/lib/utils';
+import { getCekDataIssues, summarizeValidationForExport } from '@/lib/dataValidation';
 import { can } from '@/lib/permissions';
-import { ArrowUpCircle, ArrowDownCircle, Wallet, TrendingUp, ClipboardCheck, FileText, Lock, ShieldCheck, Upload, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ArrowUpCircle, ArrowDownCircle, Wallet, TrendingUp, ClipboardCheck, FileText, Lock, ShieldCheck, BookOpen, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { AppStateMessage } from '@/components/AppStateMessage';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
@@ -274,7 +274,7 @@ export function DashboardPage() {
   }, [batangTubuhAnggaranByYear, batangTubuhProgramByYear, batangTubuhs, doorscrieftTransaksis, kategoriBelanjas, kodeAnggarans, pemasukans, pengeluarans, tahunAktif]);
 
   const validationSummary = useMemo(() => {
-    return summarizeValidationForExport(getDoorscrieftValidationIssues(doorscrieftTransaksis, kodeAnggarans, tahunAktif));
+    return summarizeValidationForExport(getCekDataIssues(doorscrieftTransaksis, kodeAnggarans, tahunAktif));
   }, [doorscrieftTransaksis, kodeAnggarans, tahunAktif]);
 
   const expenseRatio = currentSummary.totalPemasukan > 0
@@ -329,7 +329,7 @@ export function DashboardPage() {
     <div className='space-y-6'>
       <PageHeader title='Dashboard' detail={`Ringkasan operasional keuangan Tahun ${tahunAktif}`}>
           <Button variant='outline' onClick={() => { window.location.hash = '#/doorscrieft'; }} disabled={!canInput || isCurrentYearLocked}>
-            <Upload className='mr-2 h-4 w-4' /> Buka Buku Kas
+            <BookOpen className='mr-2 h-4 w-4' /> Buka Buku Kas
           </Button>
           <Button variant='outline' onClick={() => { window.location.hash = '#/cek-data'; }}>
             <ClipboardCheck className='mr-2 h-4 w-4' /> Cek Data
@@ -387,7 +387,7 @@ export function DashboardPage() {
         <StatCard
           title='Saldo Akhir'
           value={formatCurrency(currentSummary.saldoAkhir)}
-          detail={lastTransactionDate ? `Transaksi terakhir ${lastTransactionDate.toLocaleDateString('id-ID')}` : 'Belum ada transaksi'}
+          detail={lastTransactionDate ? `Transaksi terakhir ${formatShortDate(lastTransactionDate)}` : 'Belum ada transaksi'}
           icon={<Wallet className='h-4 w-4' />}
           tone={currentSummary.saldoAkhir >= 0 ? 'info' : 'bad'}
           onClick={() => { window.location.hash = '#/rekonsiliasi'; }}
@@ -423,14 +423,14 @@ export function DashboardPage() {
                     <div>
                       <p className='font-medium text-slate-900 dark:text-white'>{item.uraian}</p>
                       <p className='text-sm text-slate-500 dark:text-slate-400'>
-                        {item.tanggal.toLocaleDateString('id-ID')}
+                        {formatShortDate(item.tanggal)}
                         {item.kodeAnggaran && (
                           <span className='ml-1 font-mono text-xs'>({item.kodeAnggaran})</span>
                         )}
                       </p>
                     </div>
                     <div className='text-right'>
-                      <p className='font-semibold text-green-600 dark:text-green-400'>{formatCurrency(item.penerimaan)}</p>
+                      <p className='font-semibold text-green-700 dark:text-green-400'>{formatCurrency(item.penerimaan)}</p>
                     </div>
                   </BarisTerbaru>
                 ))}
@@ -456,7 +456,7 @@ export function DashboardPage() {
                     <div>
                       <p className='font-medium text-slate-900 dark:text-white'>{item.uraian}</p>
                       <p className='text-sm text-slate-500 dark:text-slate-400'>
-                        {item.tanggal.toLocaleDateString('id-ID')}
+                        {formatShortDate(item.tanggal)}
                         {item.kodeAnggaran && (
                           <span className='ml-1 font-mono text-xs'>({item.kodeAnggaran})</span>
                         )}
@@ -479,7 +479,7 @@ export function DashboardPage() {
         <WorkflowCard
           title='1. Input dan Import'
           detail={isCurrentYearLocked ? `Tahun ${tahunAktif} terkunci. Buka kunci dari Pengaturan untuk mengubah data.` : 'Masukkan transaksi Buku Kas atau import data operasional.'}
-          icon={<Upload className='h-5 w-5' />}
+          icon={<BookOpen className='h-5 w-5' />}
           action='Buka Buku Kas'
           disabled={!canInput || isCurrentYearLocked}
           onClick={() => { window.location.hash = '#/doorscrieft'; }}
@@ -561,9 +561,9 @@ function StatusChip({ label, value, tone }: { label: string; value: string; tone
   return (
     <div className='rounded-md bg-slate-50 px-3 py-2 dark:bg-slate-900'>
       <p className='text-xs text-slate-500 dark:text-slate-400'>{label}</p>
-      <p className='mt-0.5 flex items-center gap-1.5 font-semibold text-slate-900 dark:text-white'>
+      <p className='mt-0.5 flex items-center gap-1.5 text-sm font-semibold leading-tight text-slate-900 dark:text-white'>
         <span className={cn(
-          'h-2 w-2 rounded-full',
+          'h-2 w-2 shrink-0 rounded-full',
           tone === 'good' && 'bg-green-600',
           tone === 'warn' && 'bg-amber-500',
           tone === 'bad' && 'bg-red-600',

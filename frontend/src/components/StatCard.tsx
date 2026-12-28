@@ -71,7 +71,7 @@ export function StatCard({ title, value, detail, icon, tone = 'neutral', progres
       type='button'
       onClick={onClick}
       title={actionLabel}
-      className={cn(kelas, 'group transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:hover:border-blue-700')}
+      className={cn(kelas, 'group items-stretch transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:hover:border-blue-700')}
     >
       {isi}
     </button>

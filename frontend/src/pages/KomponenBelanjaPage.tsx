@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { Input } from '@/components/ui/input';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, formatShortDate } from '@/lib/utils';
 import { BookOpen, ChevronRight, FileText, Search } from 'lucide-react';
 import type { DoorscrieftRowInput, KodeAnggaranItem } from '@/types';
 import { ReportPrintButton, ReportPrintDocument } from '@/components/print/ReportPrint';
@@ -216,10 +216,12 @@ export function KomponenBelanjaPage() {
                   : 'Pilih mata anggaran pengeluaran.'}
               </p>
             </div>
-            <div className='text-right'>
-              <p className='text-sm text-slate-500 dark:text-slate-400'>Total Pengeluaran</p>
-              <p className='text-xl font-bold text-rose-700 dark:text-rose-300'>{formatCurrency(totals.pengeluaran)}</p>
-            </div>
+            {kodeAnggaranAktif && (
+              <div className='text-right'>
+                <p className='text-sm text-slate-500 dark:text-slate-400'>Total Pengeluaran</p>
+                <p className='text-xl font-bold text-rose-700 dark:text-rose-300'>{formatCurrency(totals.pengeluaran)}</p>
+              </div>
+            )}
           </CardHeader>
           <CardContent className='flex min-h-0 flex-1 flex-col'>
             {!kodeAnggaranAktif ? (
@@ -241,13 +243,13 @@ export function KomponenBelanjaPage() {
                   <tbody className='divide-y divide-slate-100 dark:divide-slate-700'>
                     {rowsBelanjaAktif.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className='px-4 py-10 text-center text-slate-500'>Tidak ada transaksi pengeluaran.</td>
+                        <td colSpan={4} className='px-4 py-10 text-center text-slate-500 dark:text-slate-400'>Tidak ada transaksi pengeluaran.</td>
                       </tr>
                     ) : (
                       rowsBelanjaAktif.map((r) => (
                         <tr key={r.id} className='hover:bg-slate-50 dark:hover:bg-slate-700/50'>
-                          <td className='px-4 py-3 text-slate-500'>{r.no}</td>
-                          <td className='px-4 py-3 font-medium text-slate-700 dark:text-slate-200'>{new Date(r.tanggal).toLocaleDateString('id-ID')}</td>
+                          <td className='px-4 py-3 text-slate-500 dark:text-slate-400'>{r.no}</td>
+                          <td className='whitespace-nowrap px-4 py-3 font-medium text-slate-700 dark:text-slate-200'>{formatShortDate(r.tanggal)}</td>
                           <td className='px-4 py-3 text-slate-700 dark:text-slate-200'>{r.uraian}</td>
                           <td className='px-4 py-3 text-right font-semibold text-rose-700 dark:text-rose-300'>
                             {formatCurrency(r.pengeluaran || 0)}

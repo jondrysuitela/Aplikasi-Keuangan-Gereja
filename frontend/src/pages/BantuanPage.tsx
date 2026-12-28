@@ -76,7 +76,6 @@ const helpTopics: HelpTopic[] = [
     steps: [
       'Doorscrieft sekarang Buku Kas.',
       'Dianggarkan sekarang Susun Anggaran.',
-      'Batang Tubuh sekarang Anggaran vs Realisasi.',
       'Rekonsiliasi sekarang Ringkasan Saldo, dan Rekon Klasis sekarang Laporan ke Klasis.',
       'Pendapatan/Pengeluaran Perbulan dan Komponen digabung di Rincian Transaksi.',
     ],

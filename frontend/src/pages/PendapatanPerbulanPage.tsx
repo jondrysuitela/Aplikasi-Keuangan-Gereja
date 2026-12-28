@@ -4,7 +4,7 @@ import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
-import { formatCurrency, getLatestFilledMonth } from '@/lib/utils';
+import { formatCurrency, formatShortDate, getLatestFilledMonth } from '@/lib/utils';
 import { CalendarDays, FileText, Search } from 'lucide-react';
 import type { DoorscrieftRowInput } from '@/types';
 import { ReportPrintButton, ReportPrintDocument } from '@/components/print/ReportPrint';
@@ -119,8 +119,9 @@ export function PendapatanPerbulanPage() {
     <div className='space-y-6 pb-24'>
       <PageHeader title="Pendapatan per Bulan" detail={<>Rincian penerimaan berdasarkan kode anggaran Tahun {tahunAktif}</>}>
         <ReportPrintButton title={`Pendapatan_Perbulan_${MONTHS[selectedBulan - 1]}_${tahunAktif}`} />
-        <CalendarDays className='h-4 w-4 text-slate-500' />
+        <CalendarDays className='h-4 w-4 text-slate-500 dark:text-slate-400' />
         <select
+          aria-label='Pilih bulan'
           className='h-10 rounded-md border border-input bg-white px-3 text-sm font-medium dark:bg-slate-800 dark:text-white'
           value={selectedBulan}
           onChange={(e) => {
@@ -251,8 +252,8 @@ export function PendapatanPerbulanPage() {
                         .sort((a, b) => new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime())
                         .map((tx) => (
                           <tr key={tx.id} className='hover:bg-slate-50 dark:hover:bg-slate-700/50'>
-                            <td className='px-4 py-3 text-slate-500'>{tx.no}</td>
-                            <td className='px-4 py-3 font-medium text-slate-700 dark:text-slate-200'>{new Date(tx.tanggal).toLocaleDateString('id-ID')}</td>
+                            <td className='px-4 py-3 text-slate-500 dark:text-slate-400'>{tx.no}</td>
+                            <td className='whitespace-nowrap px-4 py-3 font-medium text-slate-700 dark:text-slate-200'>{formatShortDate(tx.tanggal)}</td>
                             <td className='px-4 py-3 text-slate-700 dark:text-slate-200'>{tx.uraian}</td>
                             <td className='px-4 py-3 text-right font-semibold text-emerald-700 dark:text-emerald-300'>
                               {formatCurrency(Number(tx.penerimaan || 0))}
@@ -275,11 +276,11 @@ export function PendapatanPerbulanPage() {
         </div>
       )}
 
-      <div className='pointer-events-none fixed bottom-12 left-0 right-0 z-20 px-4 sm:px-6 lg:left-[var(--lebar-sidebar)] lg:px-8'>
+      <div className='pointer-events-none fixed bottom-12 left-0 lg:bottom-[33px] right-0 z-20 px-4 sm:px-6 lg:left-[var(--lebar-sidebar)] lg:px-8'>
         <div
           key={totalPulseKey}
-          className={`pointer-events-auto flex items-center justify-between gap-4 rounded-lg bg-slate-900 px-6 py-4 text-white shadow-2xl transition-all duration-200 ease-out ${
-            showFloatingTotal && !isBottomTotalVisible ? 'translate-y-0 opacity-100 animate-[totalSlideUp_.28s_ease-out]' : 'translate-y-24 opacity-0'
+          className={`pointer-events-auto flex items-center justify-between gap-4 rounded-lg bg-slate-900 px-6 py-3 text-white shadow-2xl dark:bg-slate-950 lg:rounded-b-none transition-all duration-200 ease-out ${
+            groupedByKode.length > 0 && showFloatingTotal && !isBottomTotalVisible ? 'translate-y-0 opacity-100 animate-[totalSlideUp_.28s_ease-out]' : 'translate-y-24 opacity-0'
           }`}
         >
           <div className='min-w-0'>

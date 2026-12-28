@@ -381,7 +381,7 @@ export function LaporanSemesterPage() {
             <div className='flex flex-col items-center justify-center py-12 text-center'>
               <FileText className='mb-3 h-12 w-12 text-slate-300 dark:text-slate-600' />
               <p className='text-lg font-medium text-slate-500 dark:text-slate-400'>Belum ada transaksi</p>
-              <p className='mt-1 text-sm text-slate-400 dark:text-slate-500'>
+              <p className='mt-1 text-sm text-slate-500 dark:text-slate-400'>
                 Tidak ditemukan transaksi sub-seksi pada {bulanLabel.toLowerCase()} {tahunLabel}
               </p>
             </div>
@@ -398,7 +398,7 @@ export function LaporanSemesterPage() {
                       <div>
                         <h3 className='font-semibold text-slate-900 dark:text-white'>{summary.subSeksi.nama}</h3>
                         {summary.subSeksi.kode && (
-                          <p className='text-xs text-slate-400'>Kode: {summary.subSeksi.kode}</p>
+                          <p className='text-xs text-slate-500 dark:text-slate-400'>Kode: {summary.subSeksi.kode}</p>
                         )}
                       </div>
                     </div>

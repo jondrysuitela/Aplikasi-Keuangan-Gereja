@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
-import { Check, Download, Edit2, FileText, ShieldCheck, AlertTriangle, ArrowUpCircle, ArrowDownCircle, Wallet, Eye } from 'lucide-react';
+import { Check, Download, Edit2, FileText, ShieldCheck, AlertTriangle, ArrowUpCircle, ArrowDownCircle, Wallet, ArrowUp } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { churchLogoUrl } from '@/lib/assets';
 import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
@@ -168,7 +168,7 @@ export function LaporanBulananPage() {
 
   return (
     <div className='space-y-6'>
-      <PageHeader title="Realisasi Perbulan" detail={<>Konsolidasi laporan, validasi, preview cetak, dan jalur review periode {periodLabel}</>}>
+      <PageHeader title="Realisasi Perbulan" detail={<>Pendapatan, pengeluaran, dan saldo tiap bulan, periode {periodLabel}</>}>
         <Button variant='outline' onClick={() => { window.location.hash = '#/cek-data'; }}>
           <ShieldCheck className='mr-2 h-4 w-4' /> Cek Data
         </Button>
@@ -184,7 +184,7 @@ export function LaporanBulananPage() {
             <div>
               <p className='text-sm font-semibold text-slate-900 dark:text-white'>Periode Laporan</p>
               <p className='mt-1 text-sm text-slate-500 dark:text-slate-400'>
-                Semua ringkasan, kartu laporan, preview, export, dan cetak Realisasi Perbulan mengikuti rentang ini.
+                Ringkasan, preview, export, dan cetak di halaman ini mengikuti bulan yang dipilih.
               </p>
             </div>
             <div className='flex flex-wrap items-end gap-3'>
@@ -261,7 +261,7 @@ export function LaporanBulananPage() {
               <p className='text-sm text-slate-500 dark:text-slate-400'>Area di bawah ini adalah bentuk laporan yang akan dicetak.</p>
             </div>
             <Button variant='outline' size='sm' onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-              <Eye className='mr-2 h-4 w-4' /> Kembali ke Pusat
+              <ArrowUp className='mr-2 h-4 w-4' /> Kembali ke Atas
             </Button>
           </div>
         </CardHeader>

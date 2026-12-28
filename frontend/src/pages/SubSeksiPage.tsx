@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Plus, ChevronRight, ChevronDown, Search, Download, Layers3, ArrowUpCircle, ArrowDownCircle, FileText } from 'lucide-react';
-import { formatCurrency, getMonthName } from '@/lib/utils';
+import { formatCurrency, formatShortDate, getMonthName } from '@/lib/utils';
 import { can } from '@/lib/permissions';
 import type { KodeAnggaranItem, SubSeksi } from '@/types';
 import { toast } from 'sonner';
@@ -344,7 +344,7 @@ export function SubSeksiPage() {
           { label: 'Jenis', value: jenis === 'pendapatan' ? 'Pendapatan' : 'Pengeluaran' },
           { label: 'Tahun', value: tahunAktif },
           { label: 'Transaksi', value: summary.count },
-          { label: 'Node Struktur', value: summary.nodeCount },
+          { label: 'Jumlah Kode', value: summary.nodeCount },
         ]}
       >
         <table>
@@ -384,10 +384,10 @@ export function SubSeksiPage() {
       </ReportPrintDocument>
 
       <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-4'>
-        <StatCard title="Total Penerimaan" value={formatCurrency(summary.tr)} tone='good' />
-        <StatCard title="Total Pengeluaran" value={formatCurrency(summary.tk)} tone='bad' />
-        <StatCard title="Transaksi" value={summary.count} />
-        <StatCard title="Node Struktur" value={summary.nodeCount} />
+        <StatCard title="Total Penerimaan" value={formatCurrency(summary.tr)} icon={<ArrowUpCircle className='h-4 w-4' />} tone='good' />
+        <StatCard title="Total Pengeluaran" value={formatCurrency(summary.tk)} icon={<ArrowDownCircle className='h-4 w-4' />} tone='bad' />
+        <StatCard title="Transaksi" value={summary.count} icon={<FileText className='h-4 w-4' />} />
+        <StatCard title="Jumlah Kode" value={summary.nodeCount} icon={<Layers3 className='h-4 w-4' />} />
       </div>
 
       <div className='grid min-h-0 gap-4 xl:grid-cols-[440px_minmax(0,1fr)]'>
@@ -398,12 +398,13 @@ export function SubSeksiPage() {
                 <CardTitle className='text-base'>Daftar Sub Seksi</CardTitle>
                 <p className='text-sm text-slate-500 dark:text-slate-400'>{filtered.length} kelompok ditampilkan</p>
               </div>
-              <div className='flex gap-1'>
+              <div className='flex rounded-md border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900'>
                 {(['pendapatan', 'pengeluaran'] as const).map((j) => (
                   <Button
                     key={j}
                     size='sm'
-                    variant={jenis === j ? 'default' : 'outline'}
+                    variant={jenis === j ? 'default' : 'ghost'}
+                    className='h-8'
                     onClick={() => { setJenis(j); setActiveKode(null); }}
                   >
                     {j === 'pendapatan' ? 'Pendapatan' : 'Pengeluaran'}
@@ -473,7 +474,7 @@ export function SubSeksiPage() {
                                 <div className='flex items-start justify-between gap-3'>
                                   <div className='min-w-0'>
                                     <p className='truncate text-sm font-medium text-slate-700 dark:text-slate-200'>{a.nama}</p>
-                                    <p className='font-mono text-xs text-slate-400 dark:text-slate-500'>{a.kode}</p>
+                                    <p className='font-mono text-xs text-slate-500 dark:text-slate-400'>{a.kode}</p>
                                   </div>
                                   <div className='shrink-0 text-right text-xs'>
                                     <p className={jenis === 'pendapatan' ? 'font-bold text-emerald-700 dark:text-emerald-300' : 'font-bold text-rose-700 dark:text-rose-300'}>
@@ -500,12 +501,13 @@ export function SubSeksiPage() {
             <div className='flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between'>
               <div>
                 <CardTitle className='text-base'>{activeNode ? activeNode.nama : 'Detail Sub Seksi'}</CardTitle>
-                <p className='mt-1 font-mono text-sm text-slate-500 dark:text-slate-400'>{activeNode ? activeNode.kode : 'Pilih Sub Seksi di panel kiri.'}</p>
+                <p className={`mt-1 text-sm text-slate-500 dark:text-slate-400 ${activeNode ? 'font-mono' : ''}`}>{activeNode ? activeNode.kode : 'Pilih Sub Seksi di panel kiri.'}</p>
               </div>
               {activeNode && <Button variant='ghost' size='sm' onClick={() => setActiveKode(null)}>Tutup</Button>}
             </div>
-            <div className='flex flex-wrap gap-2 pt-2'>
+            <div className={activeNode ? 'flex flex-wrap gap-2 pt-2' : 'hidden'}>
               <select
+                aria-label='Pilih bulan'
                 className='h-8 rounded-md border border-input bg-white px-3 text-sm dark:bg-slate-800 dark:text-white'
                 value={filterBulan}
                 disabled={!activeNode}
@@ -566,8 +568,8 @@ export function SubSeksiPage() {
                       <tbody className='divide-y divide-slate-100 dark:divide-slate-700'>
                         {rowsTahun.map((r) => (
                           <tr key={r.id} className='hover:bg-slate-50 dark:hover:bg-slate-700/50'>
-                            <td className='px-4 py-3 font-mono text-xs text-slate-500'>{r.no}</td>
-                            <td className='whitespace-nowrap px-4 py-3 font-medium text-slate-700 dark:text-slate-200'>{new Date(r.tanggal).toLocaleDateString('id-ID')}</td>
+                            <td className='px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400'>{r.no}</td>
+                            <td className='whitespace-nowrap px-4 py-3 font-medium text-slate-700 dark:text-slate-200'>{formatShortDate(r.tanggal)}</td>
                             <td className='px-4 py-3 text-slate-700 dark:text-slate-200'>{r.uraian}</td>
                             <td className='px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-200'>{r.kodeAnggaran}</td>
                             <td className='px-4 py-3 text-xs text-slate-600 dark:text-slate-300'>{r.mataAnggaran}</td>

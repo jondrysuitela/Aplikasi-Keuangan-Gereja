@@ -314,15 +314,15 @@ export function DianggarkanPage() {
               <p className="mt-1 font-semibold text-slate-900 dark:text-white">{programDialogRow.nama}</p>
               <div className="mt-3 grid gap-2 sm:grid-cols-3">
                 <div>
-                  <p className="text-xs text-slate-500">Total Dianggarkan</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Total Dianggarkan</p>
                   <p className="text-base font-bold text-blue-700 dark:text-blue-300">{formatCurrency(totalProgramDraft)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Jumlah Program</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Jumlah Program</p>
                   <p className="text-base font-bold text-slate-900 dark:text-white">{programDraft.length}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Tahun</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Tahun</p>
                   <p className="text-base font-bold text-slate-900 dark:text-white">{tahunAktif}</p>
                 </div>
               </div>
@@ -350,7 +350,7 @@ export function DianggarkanPage() {
                       </div>
                       <div className="flex items-center justify-between gap-2 sm:w-56">
                         <div>
-                          <p className="text-xs text-slate-500">Total</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">Total</p>
                           <p className="font-bold text-blue-700 dark:text-blue-300">{formatCurrency(programTotal)}</p>
                         </div>
                         <Button variant="ghost" size="icon" onClick={() => removeProgram(program.id)} title="Hapus program">
@@ -360,7 +360,7 @@ export function DianggarkanPage() {
                     </div>
 
                     <div className="mt-3 overflow-hidden rounded-md border border-slate-200 dark:border-slate-700">
-                      <div className="grid grid-cols-[minmax(0,1fr)_220px_48px] gap-2 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase text-slate-500 dark:bg-slate-900">
+                      <div className="grid grid-cols-[minmax(0,1fr)_220px_48px] gap-2 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 dark:bg-slate-900">
                         <span>Keterangan Rincian</span>
                         <span className="text-right">Jumlah</span>
                         <span></span>
@@ -429,8 +429,8 @@ export function DianggarkanPage() {
           <CardContent className="p-6">
             <AppStateMessage
               title="Struktur anggaran belum tersedia"
-              detail="Sinkronkan Master Kode Anggaran dari halaman Anggaran vs Realisasi atau Pengaturan terlebih dahulu."
-              actionLabel="Buka Anggaran vs Realisasi"
+              detail="Sinkronkan Master Kode Anggaran dari halaman Batang Tubuh atau Pengaturan terlebih dahulu."
+              actionLabel="Buka Batang Tubuh"
               onAction={() => { window.location.hash = '#/batang-tubuh'; }}
             />
           </CardContent>
@@ -442,7 +442,7 @@ export function DianggarkanPage() {
   return (
     <>
       <div className="space-y-6">
-        <PageHeader title="Susun Anggaran" detail={`Kelola program dan rincian anggaran Tahun ${tahunAktif}. Hasilnya langsung tampil di Anggaran vs Realisasi.`} />
+        <PageHeader title="Susun Anggaran" detail={`Kelola program dan rincian anggaran Tahun ${tahunAktif}. Hasilnya langsung tampil di Batang Tubuh.`} />
 
         <div className="grid gap-3 sm:grid-cols-3">
           <StatCard title={`Total ${jenis === 'pendapatan' ? 'Pendapatan' : 'Pengeluaran'}`} value={formatCurrency(summary.total)} icon={<WalletCards className="h-4 w-4" />} tone="info" />
@@ -477,7 +477,7 @@ export function DianggarkanPage() {
             <div className="overflow-auto max-h-[70vh]">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="sticky top-0 z-10 border-b border-slate-200 bg-white text-left text-xs font-semibold uppercase text-slate-500 dark:border-slate-700 dark:bg-slate-900">
+                  <tr className="sticky top-0 z-10 border-b border-slate-200 bg-white text-left text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 dark:border-slate-700 dark:bg-slate-900">
                     <th className="w-8 px-4 py-3"></th>
                     <th className="px-4 py-3">Kode</th>
                     <th className="px-4 py-3">Mata Anggaran</th>
@@ -505,7 +505,7 @@ export function DianggarkanPage() {
                           <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{group.kode}</td>
                           <td className="px-4 py-3">
                             <p className="font-semibold text-slate-900 dark:text-white">{group.nama}</p>
-                            <p className="text-xs text-slate-500">{group.subSeksiNama}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">{group.subSeksiNama}</p>
                           </td>
                           <td className="px-4 py-3 text-right">
                             <span className="inline-flex rounded-md bg-blue-100 px-2.5 py-1 font-mono font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-200">

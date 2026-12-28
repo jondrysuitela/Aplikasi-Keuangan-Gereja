@@ -2,8 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  /* Garis tanpa warna sendiri ikut redup di tema gelap, bukan putih. */
+  .dark *,
+  .dark ::before,
+  .dark ::after {
+    border-color: #334155;
+  }
+}
+
 body {
   font-family: Inter, system-ui, sans-serif;
+}
+
+@media screen {
+  html {
+    color-scheme: light;
+    /* Scrollbar halaman selalu ada supaya isi tidak bergeser saat pindah halaman. */
+    overflow-y: scroll;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    background-color: #0f172a;
+    scrollbar-color: #475569 transparent;
+  }
+
+  body * {
+    scrollbar-width: thin;
+  }
 }
 
 .print-only {
