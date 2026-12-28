@@ -1,5 +1,6 @@
 import { Maximize2, Minus, Plus, Printer } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '@/stores';
 import { churchLogoUrl } from '@/lib/assets';
 import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
@@ -231,7 +232,7 @@ export function ReportPrintButton({ title, disabled, orientation = 'landscape' }
         <Printer className='mr-2 h-4 w-4' /> Print
       </Button>
 
-      {isOpen ? (
+      {isOpen ? createPortal(
         <div className='fixed inset-0 z-[10000] flex flex-col bg-slate-950/75 p-3'>
           <div className='mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-4 py-3 shadow-xl dark:border-slate-700 dark:bg-slate-900'>
             <div>
@@ -430,7 +431,8 @@ export function ReportPrintButton({ title, disabled, orientation = 'landscape' }
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );

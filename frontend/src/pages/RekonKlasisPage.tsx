@@ -1,22 +1,19 @@
-import { useMemo, useState, useCallback, useEffect } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { useStore } from "@/stores";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn, formatCurrency } from "@/lib/utils";
 import { getElectronAPI } from "@/lib/electron";
+import { hitungTanggungan } from "@/lib/rekonTanggungan";
+import { bacaSheetRekon, type RekonBulan } from "@/lib/rekonKlasis";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
-  FileSpreadsheet,
   Upload,
   Database,
   Download,
   FileText,
-  TrendingUp,
-  TrendingDown,
-  Wallet,
   Calculator,
-  History,
-  CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,145 +23,45 @@ const MONTHS = [
   "Juli", "Agustus", "September", "Oktober", "Nopember", "Desember",
 ];
 
-type RekonBulan = {
-  murniPendapatan: number;
-  murniBelanja: number;
-  ukpPendapatan: number;
-  ukpBelanja: number;
-  dana30: number;
-  danaYppk1: number;
-  danaPendamping: number;
-};
-
-type RekonImportData = {
-  penetapanPendapatan: number;
-  penetapanBelanja: number;
-  pendapatanMurniTahunLalu: number;
-  bulanan: Record<number, RekonBulan>;
-};
-
-const STORAGE_KEY_PREFIX = "keuangan-gereja-rekon-import-";
-const PENETAPAN_KEY_PREFIX = "keuangan-gereja-rekon-penetapan-";
-const ANNUAL_STORAGE_KEY = "keuangan-gereja-tahunan";
-
-function loadAnnualYears() {
-  try {
-    const raw = localStorage.getItem(ANNUAL_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return {};
-}
-
-function loadPenetapan(tahun: number) {
-  try {
-    const raw = localStorage.getItem(PENETAPAN_KEY_PREFIX + tahun);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return { pendapatan: 0, belanja: 0, pendapatanMurniTahunLalu: 0 };
-}
-
-function savePenetapan(tahun: number, data: { pendapatan: number; belanja: number; pendapatanMurniTahunLalu: number }) {
-  localStorage.setItem(PENETAPAN_KEY_PREFIX + tahun, JSON.stringify(data));
-}
-
-
-
-
-function loadImportData(tahun: number): RekonImportData | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_PREFIX + tahun);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return null;
-}
-
-function saveImportData(tahun: number, data: RekonImportData) {
-  localStorage.setItem(STORAGE_KEY_PREFIX + tahun, JSON.stringify(data));
-}
-
 export function RekonKlasisPage() {
-  const { tahunAktif: tahunAktifStore, doorscrieftTransaksis, namaJemaat, batangTubuhAnggaranByYear } = useStore();
+  const { tahunAktif: tahunAktifStore, doorscrieftTransaksis, namaJemaat, batangTubuhAnggaranByYear, rekonKlasis, setRekonKlasis } = useStore();
+  const confirm = useConfirm();
   const tahunAktif = tahunAktifStore ?? new Date().getFullYear();
 
-  const [dataSource, setDataSource] = useState<"app" | "import">("app");
+  const [pilihanSumber, setPilihanSumber] = useState<"app" | "import">("import");
   const [semester, setSemester] = useState<1 | 2>(1);
   const [showAnnualData, setShowAnnualData] = useState(false);
-  const [annualYears, setAnnualYears] = useState<Record<string, { pemasukanMurni: number; pengeluaranMurni: number; saldo: number; dianggarkanPendapatan: number; dianggarkanPengeluaran: number }>>({});
   const [editYear, setEditYear] = useState("");
   const [editPemasukan, setEditPemasukan] = useState(0);
   const [editPengeluaran, setEditPengeluaran] = useState(0);
-  const [editSaldo, setEditSaldo] = useState(0);
   const [editDianggarkanPendapatan, setEditDianggarkanPendapatan] = useState(0);
   const [editDianggarkanPengeluaran, setEditDianggarkanPengeluaran] = useState(0);
-  const [penetapanPendapatan, setPenetapanPendapatan] = useState(0);
-  const [penetapanBelanja, setPenetapanBelanja] = useState(0);
-  const [penetapanMurniTahunLalu, setPenetapanMurniTahunLalu] = useState(0);
-  const [importData, setImportData] = useState<RekonImportData | null>(null);
 
-  useEffect(() => {
-    const years = loadAnnualYears();
-    setAnnualYears(years);
+  const annualYears = rekonKlasis.tahunan;
+  const importData = rekonKlasis.impor[String(tahunAktif)] || null;
+  const dataSource = importData ? pilihanSumber : "app";
 
-    const prev2Year = years[String(tahunAktif - 2)];
+  const penetapanApp = useMemo(() => {
+    const anggaran = Object.entries(batangTubuhAnggaranByYear[String(tahunAktif)] || {});
+    const jumlahAnggaran = (awalan: string) => anggaran
+      .filter(([kode]) => kode === awalan || kode.startsWith(awalan + "."))
+      .reduce((total, [, nilai]) => total + (Number(nilai) || 0), 0);
+    const murniDariTransaksi = doorscrieftTransaksis
+      .filter((t) => new Date(t.tanggal).getFullYear() === tahunAktif - 2 && /^I\.[1-5]/.test(t.kodeAnggaran || ""))
+      .reduce((total, t) => total + Number(t.penerimaan || 0), 0);
+    const tersimpan = rekonKlasis.tahunan[String(tahunAktif)];
+    const lama = rekonKlasis.penetapan[String(tahunAktif)];
+    return {
+      pendapatan: jumlahAnggaran("I") || tersimpan?.dianggarkanPendapatan || lama?.pendapatan || 0,
+      belanja: jumlahAnggaran("II") || tersimpan?.dianggarkanPengeluaran || lama?.belanja || 0,
+      murniTahunLalu: rekonKlasis.tahunan[String(tahunAktif - 2)]?.pemasukanMurni || murniDariTransaksi || lama?.pendapatanMurniTahunLalu || 0,
+    };
+  }, [batangTubuhAnggaranByYear, doorscrieftTransaksis, rekonKlasis, tahunAktif]);
 
-    const anggaranTahunIni = batangTubuhAnggaranByYear[String(tahunAktif)] || {};
-    const autoPendapatan = Object.entries(anggaranTahunIni)
-      .filter(([k]) => k.startsWith("I.") || k === "I")
-      .reduce((s, [, v]) => s + (Number(v) || 0), 0);
-    const autoBelanja = Object.entries(anggaranTahunIni)
-      .filter(([k]) => k.startsWith("II"))
-      .reduce((s, [, v]) => s + (Number(v) || 0), 0);
-    // Auto calculate Pendapatan Murni Tahun Lalu dari saved data atau doorscrieft jika belum tersimpan
-    let autoMurniLalu = prev2Year?.pemasukanMurni || 0;
-    if (!autoMurniLalu) {
-      const prevYear = tahunAktif - 2;
-      let rtPemasukan = 0;
-      for (const t of doorscrieftTransaksis) {
-        const d = new Date(t.tanggal);
-        if (!Number.isNaN(d.getTime()) && d.getFullYear() === prevYear) {
-          const tk = t.kodeAnggaran || "";
-          if (tk.startsWith("I.1") || tk.startsWith("I.2") || tk.startsWith("I.3") || tk.startsWith("I.4") || tk.startsWith("I.5")) {
-            rtPemasukan += Number(t.penerimaan || 0);
-          }
-        }
-      }
-      autoMurniLalu = rtPemasukan || 0;
-    }
-
-    const saved = loadPenetapan(tahunAktif);
-
-    setPenetapanPendapatan(autoPendapatan || saved.pendapatan);
-    setPenetapanBelanja(autoBelanja || saved.belanja);
-    setPenetapanMurniTahunLalu(autoMurniLalu || saved.pendapatanMurniTahunLalu);
-
-    savePenetapan(tahunAktif, {
-      pendapatan: autoPendapatan || saved.pendapatan,
-      belanja: autoBelanja || saved.belanja,
-      pendapatanMurniTahunLalu: autoMurniLalu || saved.pendapatanMurniTahunLalu,
-    });
-    const imported = loadImportData(tahunAktif);
-    if (imported) {
-      setImportData(imported);
-      setDataSource("import");
-    } else {
-      setDataSource("app");
-    }
-  }, [tahunAktif]);
-
-  const updatePenetapanPendapatan = useCallback((val: number) => {
-    setPenetapanPendapatan(val);
-    savePenetapan(tahunAktif, { pendapatan: val, belanja: penetapanBelanja, pendapatanMurniTahunLalu: penetapanMurniTahunLalu });
-  }, [tahunAktif, penetapanBelanja, penetapanMurniTahunLalu]);
-
-  const updatePenetapanBelanja = useCallback((val: number) => {
-    setPenetapanBelanja(val);
-    savePenetapan(tahunAktif, { pendapatan: penetapanPendapatan, belanja: val, pendapatanMurniTahunLalu: penetapanMurniTahunLalu });
-  }, [tahunAktif, penetapanPendapatan, penetapanMurniTahunLalu]);
-
-  const updatePenetapanMurniTahunLalu = useCallback((val: number) => {
-    setPenetapanMurniTahunLalu(val);
-    savePenetapan(tahunAktif, { pendapatan: penetapanPendapatan, belanja: penetapanBelanja, pendapatanMurniTahunLalu: val });
-  }, [tahunAktif, penetapanPendapatan, penetapanBelanja]);
+  const dariImport = dataSource === "import" ? importData : null;
+  const penetapanPendapatan = dariImport?.penetapanPendapatan || penetapanApp.pendapatan;
+  const penetapanBelanja = dariImport?.penetapanBelanja || penetapanApp.belanja;
+  const penetapanMurniTahunLalu = dariImport?.pendapatanMurniTahunLalu || penetapanApp.murniTahunLalu;
 
   const appData = useMemo(() => {
     const byMonth: Record<number, RekonBulan> = {};
@@ -214,97 +111,39 @@ export function RekonKlasisPage() {
 
   const saldoAkhir = totalData.murniPendapatan - totalData.murniBelanja;
 
-  const tanggungan = useMemo(() => {
-    const pmtl = penetapanMurniTahunLalu || 0;
-    const dana69persen = pmtl * 0.69;
-    const i1 = Math.round(pmtl * 0.3);
-    const y1 = Math.round(pmtl * 0.01);
-    const p1 = Math.round(dana69persen * 0.07);
-    return {
-      bulan6: {
-        institusi30: { penetapan: Math.round(i1 / 2), realisasi: Math.round(i1 / 2), selisih: 0 },
-        yppk1: { penetapan: Math.round(y1 / 2), realisasi: Math.round(y1 / 2), selisih: 0 },
-        pendamping7: { penetapan: Math.round(p1 / 2), realisasi: Math.round(p1 / 2), selisih: 0 },
-      },
-      tahun1: {
-        institusi30: { penetapan: i1, realisasi: i1, selisih: 0 },
-        yppk1: { penetapan: y1, realisasi: y1, selisih: 0 },
-        pendamping7: { penetapan: p1, realisasi: p1, selisih: 0 },
-      },
-    };
-  }, [penetapanMurniTahunLalu, totalData]);
+  const tanggungan = useMemo(
+    () => hitungTanggungan(penetapanMurniTahunLalu, activeData, semester),
+    [penetapanMurniTahunLalu, activeData, semester],
+  );
 
-  
-  const handleImport = useCallback(async () => {
+  const handleImport = async () => {
     const api = getElectronAPI();
-    if (!api?.openFile) {
+    if (!api?.readRekonKlasisImport) {
       toast.error("Fitur import hanya tersedia di mode desktop.");
       return;
     }
-    try {
-      const result = await api.openFile();
-      if (!result || (result as Record<string, unknown>).canceled) return;
-      const filePath = typeof result === "string" ? result : (result as Record<string, unknown>).path || (result as Record<string, unknown>).filePath;
-      if (!filePath) return;
-      const excelResult = await api.readExcel(filePath as string);
-      if (!excelResult) { toast.error("Gagal membaca file Excel."); return; }
-      const data = excelResult as { sheets?: Record<string, { name: string; data: (string | number | null)[][] }> };
-      const sheetData = data?.sheets?.REKON?.data || data?.sheets?.[0]?.data;
-      if (!sheetData || !Array.isArray(sheetData)) { toast.error("Format file tidak sesuai. Cari sheet 'REKON'."); return; }
-      const imported: RekonImportData = { penetapanPendapatan: 0, penetapanBelanja: 0, pendapatanMurniTahunLalu: 0, bulanan: {} };
-      let bulanRowStart = -1;
-      for (let i = 0; i < sheetData.length; i++) {
-        const row = sheetData[i];
-        const rowStr = (row || []).map((c) => String(c || ""));
-        if (rowStr[0]?.includes("Pendapatan") && !rowStr[0]?.includes("Murni") && String(row[1] || "").match(/\d/)) {
-          imported.penetapanPendapatan = parseInt(String(row[1]).replace(/[^0-9.-]/g, "")) || 0;
-        }
-        if (rowStr[0]?.includes("Belanja") && String(row[1] || "").match(/\d/)) {
-          imported.penetapanBelanja = parseInt(String(row[1]).replace(/[^0-9.-]/g, "")) || 0;
-        }
-        if (rowStr[0]?.includes("Pendapatan Murni") && String(row[1] || "").match(/\d/)) {
-          imported.pendapatanMurniTahunLalu = parseInt(String(row[1]).replace(/[^0-9.-]/g, "")) || 0;
-        }
-        if (rowStr.some((c) => MONTHS.some((m) => c.toLowerCase().includes(m.toLowerCase())))) {
-          bulanRowStart = i;
-        }
-      }
-      for (let i = bulanRowStart; i < sheetData.length && bulanRowStart >= 0; i++) {
-        const row = sheetData[i];
-        if (!row || row.length < 3) continue;
-        const rowStr = row.map((c) => String(c || ""));
-        if (rowStr[0]?.includes("JUMLAH")) break;
-        let monthIdx = -1;
-        for (let mi = 0; mi < MONTHS.length; mi++) {
-          if (rowStr[1]?.toLowerCase().includes(MONTHS[mi].toLowerCase())) { monthIdx = mi + 1; break; }
-        }
-        if (monthIdx < 1) continue;
-        imported.bulanan[monthIdx] = {
-          murniPendapatan: parseFloat(String(row[3] || "0").replace(/[^0-9.-]/g, "")) || 0,
-          murniBelanja: parseFloat(String(row[4] || "0").replace(/[^0-9.-]/g, "")) || 0,
-          ukpPendapatan: parseFloat(String(row[5] || "0").replace(/[^0-9.-]/g, "")) || 0,
-          ukpBelanja: parseFloat(String(row[6] || "0").replace(/[^0-9.-]/g, "")) || 0,
-          dana30: parseFloat(String(row[8] || "0").replace(/[^0-9.-]/g, "")) || 0,
-          danaYppk1: parseFloat(String(row[9] || "0").replace(/[^0-9.-]/g, "")) || 0,
-          danaPendamping: parseFloat(String(row[10] || "0").replace(/[^0-9.-]/g, "")) || 0,
-        };
-      }
-      setImportData(imported);
-      saveImportData(tahunAktif, imported);
-      setDataSource("import");
-      setPenetapanPendapatan(imported.penetapanPendapatan);
-      setPenetapanBelanja(imported.penetapanBelanja);
-      setPenetapanMurniTahunLalu(imported.pendapatanMurniTahunLalu);
-      toast.success("Data rekon berhasil diimport.");
-    } catch (e) {
-      toast.error("Gagal import: " + (e instanceof Error ? e.message : "Unknown"));
+    const result = await api.readRekonKlasisImport();
+    if (result.canceled) return;
+    const hasil = result.success ? bacaSheetRekon(result.rows || []) : null;
+    if (!hasil) {
+      toast.error("Gagal import Excel Klasis.", {
+        description: result.error || "Format tidak sesuai. Gunakan susunan sheet REKON seperti hasil Export Excel di halaman ini.",
+      });
+      return;
     }
-  }, [tahunAktif]);
-
-  const toggleDataSource = useCallback(() => {
-    if (dataSource === "app" && importData) setDataSource("import");
-    else setDataSource("app");
-  }, [dataSource, importData]);
+    if (hasil.tahun && hasil.tahun !== tahunAktif) {
+      const lanjut = await confirm({
+        title: `File ini untuk tahun ${hasil.tahun}`,
+        description: `Tahun aktif sekarang ${tahunAktif}. Datanya akan disimpan sebagai rekon tahun ${tahunAktif}.`,
+        confirmText: "Tetap Import",
+        tone: "warning",
+      });
+      if (!lanjut) return;
+    }
+    setRekonKlasis({ impor: { ...rekonKlasis.impor, [String(tahunAktif)]: hasil } });
+    setPilihanSumber("import");
+    toast.success("Data rekon berhasil diimport.", { description: `${Object.keys(hasil.bulanan).length} bulan terbaca.` });
+  };
 
   const fmt = (v: number) => (v ? formatCurrency(v) : "-");
 
@@ -337,8 +176,8 @@ export function RekonKlasisPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Rekon Klasis</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Tahun Anggaran {tahunAktif}</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Laporan ke Klasis</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Rekon Klasis Tahun Anggaran {tahunAktif}: realisasi per bulan dan setoran yang jadi tanggungan jemaat</p>
         </div>
       </div>
 
@@ -347,15 +186,15 @@ export function RekonKlasisPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Calculator className="h-5 w-5 text-blue-600" />
-            Penetapan APB-G TA {tahunAktif}
+            Anggaran yang Ditetapkan (APB-G) Tahun {tahunAktif}
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-3">
             {[
-              { label: "Pendapatan", value: penetapanPendapatan, setter: updatePenetapanPendapatan },
-              { label: "Belanja", value: penetapanBelanja, setter: updatePenetapanBelanja },
-              { label: "Pendapatan Murni Tahun Lalu (" + (tahunAktif - 2) + ")", value: penetapanMurniTahunLalu, setter: updatePenetapanMurniTahunLalu },
+              { label: "Pendapatan", value: penetapanPendapatan },
+              { label: "Belanja", value: penetapanBelanja },
+              { label: "Dasar perhitungan tanggungan: pendapatan murni " + (tahunAktif - 2), value: penetapanMurniTahunLalu },
             ].map((item) => (
               <div key={item.label} className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{item.label}</p>
@@ -364,10 +203,10 @@ export function RekonKlasisPage() {
             ))}
           </div>
             <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4 dark:border-slate-700">
-              <span className="text-xs text-slate-500 dark:text-slate-400">Simpan data tahunan. Nanti otomatis dipakai untuk periode rekon berikutnya</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">Pendapatan murni tiap tahun disimpan di Data Tahunan dan jadi dasar perhitungan dua tahun berikutnya</span>
               <Button variant="outline" size="sm" onClick={() => {
                 setEditYear(String(tahunAktif));
-                const existingTahun = loadAnnualYears()[String(tahunAktif)];
+                const existingTahun = annualYears[String(tahunAktif)];
                 const anggaranDialog = batangTubuhAnggaranByYear[String(tahunAktif)] || {};
                 const dialogApbgP = Object.entries(anggaranDialog)
                   .filter(([k]) => k.startsWith("I.") || k === "I")
@@ -391,7 +230,6 @@ export function RekonKlasisPage() {
                 }
                 setEditPemasukan(existingTahun?.pemasukanMurni || rtPemasukan || 0);
                 setEditPengeluaran(existingTahun?.pengeluaranMurni || rtPengeluaran || 0);
-                setEditSaldo((existingTahun?.pemasukanMurni || rtPemasukan || 0) - (existingTahun?.pengeluaranMurni || rtPengeluaran || 0));
                 setEditDianggarkanPendapatan(dialogApbgP);
                 setEditDianggarkanPengeluaran(dialogApbgB);
                 setShowAnnualData(true);
@@ -402,6 +240,27 @@ export function RekonKlasisPage() {
             </div>
         </CardContent>
       </Card>
+
+      <details className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-800">
+        <summary className="cursor-pointer font-medium text-blue-700 dark:text-blue-300">Arti istilah di halaman ini</summary>
+        <dl className="mt-3 grid gap-x-6 gap-y-2 text-slate-600 dark:text-slate-300 sm:grid-cols-[150px_1fr]">
+          {[
+            ["Murni", "Transaksi dengan kode I.1 sampai I.5 (pendapatan) dan II.1 sampai II.5 (belanja)."],
+            ["UKP", "Transaksi Pos UKP, kode I.6.1 dan II.6.1. Dicatat terpisah dari Murni."],
+            ["Dana 30% (Institusi)", "Setoran Tanggungan Pengembangan Institusi, kode II.2.1.01."],
+            ["YPPK 1%", "Setoran ke YPPK, kode II.2.1.02."],
+            ["Pendamping", "Setoran ke Klasis, kode II.2.1.03. Dihitung 7% dari 69% dasar perhitungan."],
+            ["Dana 69%", "Belanja murni setelah dikurangi Dana 30% dan YPPK 1%."],
+            ["Dasar perhitungan", "Pendapatan murni " + (tahunAktif - 2) + ", dua tahun sebelum tahun anggaran ini."],
+            ["Sisa", "Harus disetor dikurangi sudah disetor. Angka minus berarti setoran lebih."],
+          ].map(([istilah, arti]) => (
+            <div key={istilah} className="contents">
+              <dt className="font-semibold text-slate-800 dark:text-slate-100">{istilah}</dt>
+              <dd>{arti}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
 
       {/* Data Source - Import & Export */}
       <Card>
@@ -430,23 +289,24 @@ export function RekonKlasisPage() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Sumber Data:</span>
-                <button
-                  onClick={toggleDataSource}
-                  className={cn(
-                    "flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-all",
-                    dataSource === "app"
-                      ? "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300"
-                      : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300"
-                  )}
-                >
-                  {dataSource === "app" ? <Database className="h-3.5 w-3.5" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
-                  {dataSource === "app" ? "Data Aplikasi" : "Data Klasis"}
-                </button>
-                {importData && (
-                  <button onClick={toggleDataSource} className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 underline">
-                    {dataSource === "app" ? "Gunakan Data Klasis" : "Gunakan Data Aplikasi"}
-                  </button>
-                )}
+                <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                  {([["app", "Buku Kas"], ["import", "Excel Klasis"]] as const).map(([sumber, label]) => (
+                    <button
+                      key={sumber}
+                      onClick={() => setPilihanSumber(sumber)}
+                      disabled={sumber === "import" && !importData}
+                      title={sumber === "import" && !importData ? "Import Excel Klasis dulu" : undefined}
+                      className={cn(
+                        "rounded-md px-3 py-1.5 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-50",
+                        dataSource === sumber
+                          ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                          : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -462,7 +322,7 @@ export function RekonKlasisPage() {
           </div>
           <div className="mt-2 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <FileText className="h-3.5 w-3.5" />
-            Export/print mengikuti format MAPPING REKON.xlsx
+            Export mengikuti format Excel rekon dari Klasis
           </div>
         </CardContent>
       </Card>
@@ -472,7 +332,7 @@ export function RekonKlasisPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-blue-600" />
-            Realisasi Per Bulan - {dataSource === "app" ? "Data Aplikasi" : "Data Klasis"}
+            Realisasi Per Bulan ({dataSource === "app" ? "dari Buku Kas" : "dari Excel Klasis"})
           </CardTitle>
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -543,22 +403,22 @@ export function RekonKlasisPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <AlertTriangle className="h-4 w-4 text-amber-600" />
-              Tanggungan
+              Tanggungan ke Klasis
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* 6 Bulan & 1 Tahun Side by Side */}
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <h4 className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Tanggungan 6 Bulan</h4>
+                <h4 className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Tanggungan Semester {semester} (6 bulan)</h4>
                 <div className="overflow-hidden rounded-md border border-slate-200 dark:border-slate-700">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="bg-slate-100 dark:bg-slate-800">
                         <th className="px-2 py-1.5 text-left font-semibold text-slate-600 dark:text-slate-300">Keterangan</th>
-                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Penetapan</th>
-                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Realisasi</th>
-                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Selisih</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Harus Disetor</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Sudah Disetor</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Sisa</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -579,15 +439,15 @@ export function RekonKlasisPage() {
                 </div>
               </div>
               <div>
-                <h4 className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Tanggungan 1 Tahun</h4>
+                <h4 className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Tanggungan 1 Tahun (disetor s.d. {semester === 1 ? "Juni" : "Desember"})</h4>
                 <div className="overflow-hidden rounded-md border border-slate-200 dark:border-slate-700">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="bg-slate-100 dark:bg-slate-800">
                         <th className="px-2 py-1.5 text-left font-semibold text-slate-600 dark:text-slate-300">Keterangan</th>
-                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Penetapan</th>
-                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Realisasi</th>
-                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Selisih</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Harus Disetor</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Sudah Disetor</th>
+                        <th className="px-2 py-1.5 text-right font-semibold text-slate-600 dark:text-slate-300">Sisa</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -614,15 +474,10 @@ export function RekonKlasisPage() {
                 tanggungan.tahun1.institusi30.penetapan + 
                 tanggungan.tahun1.yppk1.penetapan + 
                 tanggungan.tahun1.pendamping7.penetapan;
-              const totalRealisasi = 
-                tanggungan.tahun1.institusi30.realisasi + 
-                tanggungan.tahun1.yppk1.realisasi + 
-                tanggungan.tahun1.pendamping7.realisasi;
-              const totalSelisih = totalPenetapanTahun1 - totalRealisasi;
               return (
                 <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-2.5 dark:border-blue-800 dark:bg-blue-900/30">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">Total Akumulasi Dana (30% + 1% + 7%)</span>
+                    <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">Total yang harus disetor setahun (30% + 1% + 7%)</span>
                     <span className="text-sm font-bold text-blue-700 dark:text-blue-300">
                       {formatCurrency(totalPenetapanTahun1)}
                     </span>
@@ -632,19 +487,19 @@ export function RekonKlasisPage() {
             })()}
             {/* Catatan perbulan - 3 kolom cards */}
             <div>
-              <h4 className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Catatan Tanggungan Per Bulan</h4>
+              <h4 className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Rata-rata yang Harus Disetor per Bulan</h4>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-lg border border-blue-200 bg-white px-3 py-2.5 dark:border-blue-800 dark:bg-slate-800/50">
                   <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400">Institusi 30%</p>
-                  <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">Rp {(penetapanMurniTahunLalu * 0.3 / 12).toLocaleString("id-ID")}<span className="text-xs font-normal text-slate-500 dark:text-slate-400">/bln</span></p>
+                  <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">Rp {Math.round(penetapanMurniTahunLalu * 0.3 / 12).toLocaleString("id-ID")}<span className="text-xs font-normal text-slate-500 dark:text-slate-400">/bln</span></p>
                 </div>
                 <div className="rounded-lg border border-blue-200 bg-white px-3 py-2.5 dark:border-blue-800 dark:bg-slate-800/50">
                   <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400">YPPK 1%</p>
-                  <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">Rp {(penetapanMurniTahunLalu * 0.01 / 12).toLocaleString("id-ID")}<span className="text-xs font-normal text-slate-500 dark:text-slate-400">/bln</span></p>
+                  <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">Rp {Math.round(penetapanMurniTahunLalu * 0.01 / 12).toLocaleString("id-ID")}<span className="text-xs font-normal text-slate-500 dark:text-slate-400">/bln</span></p>
                 </div>
                 <div className="rounded-lg border border-blue-200 bg-white px-3 py-2.5 dark:border-blue-800 dark:bg-slate-800/50">
                   <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400">Pendamping 7% (dari 69%)</p>
-                  <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">Rp {(penetapanMurniTahunLalu * 0.69 * 0.07 / 12).toLocaleString("id-ID")}<span className="text-xs font-normal text-slate-500 dark:text-slate-400">/bln</span></p>
+                  <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">Rp {Math.round(penetapanMurniTahunLalu * 0.69 * 0.07 / 12).toLocaleString("id-ID")}<span className="text-xs font-normal text-slate-500 dark:text-slate-400">/bln</span></p>
                 </div>
               </div>
             </div>
@@ -760,26 +615,7 @@ export function RekonKlasisPage() {
               <Button variant="outline" size="sm" onClick={() => setShowAnnualData(false)}>Tutup</Button>
               <Button size="sm" onClick={() => {
                 const updated = { ...annualYears, [editYear]: { pemasukanMurni: editPemasukan, dianggarkanPendapatan: editDianggarkanPendapatan, dianggarkanPengeluaran: editDianggarkanPengeluaran, pengeluaranMurni: editPengeluaran, saldo: editPemasukan - editPengeluaran } };
-                setAnnualYears(updated);
-                localStorage.setItem("keuangan-gereja-tahunan", JSON.stringify(updated));
-                const simpanTahun = Number(editYear);
-                const simpanPrev2 = updated[String(simpanTahun - 2)];
-                const simpanMurniLalu = simpanPrev2?.pemasukanMurni || 0;
-                if (simpanTahun === tahunAktif) {
-                  const simpanAnggaran = batangTubuhAnggaranByYear[String(simpanTahun)] || {};
-                  const simpanPendapatan = Object.entries(simpanAnggaran)
-                    .filter(([k]) => k.startsWith("I.") || k === "I")
-                    .reduce((s, [, v]) => s + (Number(v) || 0), 0);
-                  const simpanBelanja = Object.entries(simpanAnggaran)
-                    .filter(([k]) => k.startsWith("II"))
-                    .reduce((s, [, v]) => s + (Number(v) || 0), 0);
-                  setPenetapanPendapatan(simpanPendapatan || penetapanPendapatan);
-                  setPenetapanBelanja(simpanBelanja || penetapanBelanja);
-                  setPenetapanMurniTahunLalu(simpanMurniLalu);
-                  savePenetapan(tahunAktif, { pendapatan: simpanPendapatan || penetapanPendapatan, belanja: simpanBelanja || penetapanBelanja, pendapatanMurniTahunLalu: simpanMurniLalu });
-                } else {
-                  savePenetapan(tahunAktif, { pendapatan: penetapanPendapatan, belanja: penetapanBelanja, pendapatanMurniTahunLalu: penetapanMurniTahunLalu });
-                }
+                setRekonKlasis({ tahunan: updated });
                 toast.success("Data tahun " + editYear + " disimpan.");
                 setShowAnnualData(false);
               }}>Simpan</Button>

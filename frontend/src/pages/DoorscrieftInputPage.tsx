@@ -5,8 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MenuLainnya } from '@/components/ui/menu-lainnya';
 import { formatCurrency } from '@/lib/utils';
-import { Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight, Trash, Download, Upload, CalendarDays, Lock, Printer, Paperclip, Eye, FolderOpen, ArrowRightLeft } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight, Trash, Download, Upload, CalendarDays, Lock, Printer, Paperclip, Eye, FolderOpen, ArrowRightLeft, MoreVertical } from 'lucide-react';
 import type { KodeAnggaranItem, DoorscrieftRowInput, TransactionAttachment } from '@/types';
 import { toast } from 'sonner';
 import { createAutoBackup } from '@/lib/projectSnapshot';
@@ -695,7 +696,7 @@ export function DoorscrieftInputPage() {
       return false;
     }
     if (penerimaan > 0 && pengeluaran > 0) {
-      toast.error('Satu baris Doorscrieft hanya boleh berisi penerimaan atau pengeluaran.');
+      toast.error('Satu baris Buku Kas hanya boleh berisi penerimaan atau pengeluaran.');
       return false;
     }
     if (penerimaan < 0 || pengeluaran < 0) {
@@ -777,7 +778,7 @@ export function DoorscrieftInputPage() {
           if (wasEditing) {
             setIsOpen(false);
             setEditingId(null);
-            toast.success('Data Doorscrieft diperbarui.');
+            toast.success('Data Buku Kas diperbarui.');
           } else {
             setForm({
               tanggal: snapshot.tanggal,
@@ -788,7 +789,7 @@ export function DoorscrieftInputPage() {
               penerimaan: '',
               pengeluaran: '',
             });
-            toast.success('Data Doorscrieft disimpan.');
+            toast.success('Data Buku Kas disimpan.');
             window.requestAnimationFrame(() => {
               noInputRef.current?.focus();
               noInputRef.current?.select();
@@ -796,7 +797,7 @@ export function DoorscrieftInputPage() {
           }
         }
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Data Doorscrieft gagal disimpan.');
+        toast.error(error instanceof Error ? error.message : 'Data Buku Kas gagal disimpan.');
       } finally {
         setIsSubmitting(false);
       }
@@ -918,7 +919,7 @@ let targetLembarId = activeLembarId;
       return;
     }
     const lanjut = await confirm({
-      title: 'Hapus baris Doorscrieft?',
+      title: 'Hapus baris Buku Kas?',
       description: 'Baris yang dihapus masih bisa dipulihkan lewat Undo selama sesi ini.',
       confirmText: 'Hapus Baris',
       tone: 'danger',
@@ -928,11 +929,11 @@ if (!lanjut) return;
     try {
       deleteDoorscrieftTransaksi(id);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Baris Doorscrieft gagal dihapus.');
+      toast.error(error instanceof Error ? error.message : 'Baris Buku Kas gagal dihapus.');
       return;
     }
     addAuditLog('Hapus Baris Doorscrieft', 'Doorscrieft', id, id);
-    toast.success('Baris Doorscrieft dihapus.');
+    toast.success('Baris Buku Kas dihapus.');
   };
 
   const handleAddAttachment = async (row: DoorscrieftRowInput) => {
@@ -1086,7 +1087,7 @@ if (!lanjut) return;
       electronAPI.exportDoorscrieftToExcel(exportData).then((result) => {
         if (result.success) {
           addAuditLog('Export Doorscrieft', 'Excel', result.path || exportData.fileName, result.path || exportData.fileName);
-          toast.success('Doorscrieft berhasil diexport.', { description: result.path || exportData.fileName });
+          toast.success('Buku Kas berhasil diexport.', { description: result.path || exportData.fileName });
         } else {
           toast.error(`Gagal export: ${result.error || 'Unknown error'}`);
         }
@@ -1100,7 +1101,7 @@ if (!lanjut) return;
 
   const handlePrintActiveLembar = () => {
     if (dateGroups.length === 0) {
-      toast.error('Tidak ada lembar Doorscrieft untuk diprint.');
+      toast.error('Tidak ada lembar Buku Kas untuk diprint.');
       return;
     }
 
@@ -1211,7 +1212,7 @@ if (!lanjut) return;
     addAuditLog('Import Doorscrieft', 'Excel', `${rows.length} baris dari ${previewResult.fileName || 'file Excel'}`, previewResult.path || previewResult.fileName || '');
     setIsPreviewOpen(false);
     setPreviewResult(null);
-    toast.success(`Import berhasil: ${rows.length} baris Doorscrieft ditambahkan.`, {
+    toast.success(`Import berhasil: ${rows.length} baris Buku Kas ditambahkan.`, {
       description: skippedRows.length > 0 ? `${skippedRows.length} baris dilewati karena tidak valid.` : undefined,
     });
   };
@@ -1348,8 +1349,8 @@ if (!lanjut) return;
       return;
     }
     const lanjut = await confirm({
-      title: 'Hapus semua data Doorscrieft?',
-      description: 'Auto-backup akan dibuat sebelum semua data Doorscrieft dihapus.',
+      title: 'Hapus semua data Buku Kas?',
+      description: 'Auto-backup akan dibuat sebelum semua data Buku Kas dihapus.',
       confirmText: 'Hapus Semua',
       tone: 'danger',
     });
@@ -1359,7 +1360,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     setDoorscrieftTransaksis([]);
     setDoorscrieftLembars([]);
     addAuditLog('Hapus Semua Doorscrieft', 'Doorscrieft', `Tahun ${tahunAktif}`, String(tahunAktif));
-    toast.success('Semua data Doorscrieft dihapus.');
+    toast.success('Semua data Buku Kas dihapus.');
   };
 
   const resetMoveMode = () => {
@@ -1490,7 +1491,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     // Tampilkan lembar baru di navigasi & beri notice bahwa lembar ditambahkan.
     setActiveLembar(dateGroups.length);
     toast.success(`Lembar baru ditambahkan: ${newLabel}.`, {
-      description: 'Lembar kosong ini siap diisi, atau bisa dihapus lewat klik kanan.',
+      description: 'Lembar kosong ini siap diisi, atau dihapus lewat tombol titik tiga di sebelah nomornya.',
     });
 
     // Open input panel using the active lembar month, not the system month.
@@ -1521,7 +1522,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
       {/* Title bar */}
       <div className='flex items-center justify-between'>
         <div className='flex items-center gap-3'>
-          <h1 className='text-xl font-bold text-slate-900 dark:text-white'>Doorscrieft</h1>
+          <h1 className='text-xl font-bold text-slate-900 dark:text-white'>Buku Kas <span className='text-base font-medium text-slate-500 dark:text-slate-400'>(Doorscrieft)</span></h1>
           {isYearLocked && (
             <span className='inline-flex items-center gap-1 rounded-md bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/40 dark:text-red-300'>
               <Lock className='h-3.5 w-3.5' />
@@ -1539,9 +1540,11 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
             </Button>
           )}
           {doorscrieftTransaksis.length > 0 && !isYearLocked && canDelete && (
-            <Button variant='destructive' size='sm' onClick={handleHapusSemua}>
-              <Trash className='mr-1 h-3.5 w-3.5' /> Hapus Semua
-            </Button>
+            <MenuLainnya size='sm'>
+              <Button variant='ghost' size='sm' className='justify-start text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40' onClick={handleHapusSemua}>
+                <Trash className='mr-2 h-3.5 w-3.5' /> Hapus Semua Data
+              </Button>
+            </MenuLainnya>
           )}
         </div>
       </div>
@@ -1626,10 +1629,25 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                       }`}
                       onClick={() => setActiveLembar(idx)}
                       onContextMenu={(e) => handleLembarRightClick(e, idx)}
-                      title={`${label}. Klik kanan untuk opsi.`}
+                      title={label}
                     >
                       {idx + 1}
                     </button>
+                    {idx === activeLembar && (
+                      <button
+                        type='button'
+                        aria-label={`Opsi ${label}`}
+                        title={`Opsi ${label}`}
+                        className='flex h-8 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          setContextMenu({ x: rect.left, y: rect.bottom + 4, idx });
+                        }}
+                      >
+                        <MoreVertical className='h-4 w-4' />
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -1694,7 +1712,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
             className='w-full text-left px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 dark:text-slate-200 flex items-center gap-2'
             onClick={() => handleEditLembar(contextMenu.idx)}
           >
-            <Edit2 className='h-3.5 w-3.5' /> Edit Lembar {contextMenu.idx + 1}
+            <Plus className='h-3.5 w-3.5' /> Tambah Data di Lembar {contextMenu.idx + 1}
           </button>
           <button
             className='w-full text-left px-4 py-2 text-sm hover:bg-red-50 dark:hover:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center gap-2'
@@ -1843,7 +1861,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
       <Dialog open={isPrintDialogOpen} onOpenChange={setIsPrintDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Setting Print Doorscrieft</DialogTitle>
+            <DialogTitle>Setting Print Buku Kas</DialogTitle>
           </DialogHeader>
 
           <div className='space-y-4'>
@@ -1960,7 +1978,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                       <AppStateMessage
                         tone={doorscrieftTransaksis.filter((r) => new Date(r.tanggal).getFullYear() === tahunAktif).length === 0 ? 'empty' : 'search'}
                         title={doorscrieftTransaksis.filter((r) => new Date(r.tanggal).getFullYear() === tahunAktif).length === 0 ? `Belum ada data tahun ${tahunAktif}` : 'Tidak ada transaksi pada tanggal ini'}
-                        detail={doorscrieftTransaksis.filter((r) => new Date(r.tanggal).getFullYear() === tahunAktif).length === 0 ? 'Klik Tambah atau Lembar untuk mulai input transaksi Doorscrieft.' : 'Pilih lembar lain atau tambah transaksi baru untuk tanggal aktif.'}
+                        detail={doorscrieftTransaksis.filter((r) => new Date(r.tanggal).getFullYear() === tahunAktif).length === 0 ? 'Klik Tambah atau Lembar untuk mulai input transaksi Buku Kas.' : 'Pilih lembar lain atau tambah transaksi baru untuk tanggal aktif.'}
                         actionLabel={canInput && !isYearLocked ? 'Tambah Transaksi' : undefined}
                         onAction={canInput && !isYearLocked ? handleStartInputCurrentLembar : undefined}
                       />
@@ -2147,7 +2165,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
               onPointerCancel={handleModalDragEnd}
             >
               <div>
-                <h2 className='text-lg font-semibold dark:text-white'>{editingId ? 'Edit Doorscrieft' : 'Tambah Doorscrieft'}</h2>
+                <h2 className='text-lg font-semibold dark:text-white'>{editingId ? 'Edit Buku Kas' : 'Tambah Buku Kas'}</h2>
                 <div
                   key={form.tanggal}
                   className='mt-1 inline-flex items-center gap-2 rounded-md border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold capitalize text-blue-700 animate-[doorscrieftDateChipIn_.22s_ease-out] dark:border-blue-900 dark:bg-slate-800 dark:text-blue-300'

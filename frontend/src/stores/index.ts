@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { bacaRekonKlasis, bacaRekonLama, rekonKosong, type RekonKlasisData } from '@/lib/rekonKlasis';
 import type { User, UserAccount, KategoriPendapatan, KategoriBelanja, SubSeksi, Pemasukan, Pengeluaran, RealisasiAnggaran, KodeAnggaranItem, DoorscrieftRowInput, BatangTubuhDetailRow, BatangTubuhItem, BatangTubuhProgram, AuditLog } from '@/types';
 import { generateId } from '@/lib/utils';
 import { getRowLembarId, registerLembars, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
@@ -125,6 +126,9 @@ function normalizeKodeAnggaranItems(items: KodeAnggaranItem[] = []) {
 
 
 interface AppState {
+  // Data Tahunan dan hasil import Rekon Klasis milik project aktif.
+  rekonKlasis: RekonKlasisData;
+  setRekonKlasis: (data: Partial<RekonKlasisData>) => void;
   // Daftar lembar Doorscrieft per tahun, termasuk yang masih kosong.
   doorscrieftLembars: DoorscrieftLembar[];
   setDoorscrieftLembars: (lembars: DoorscrieftLembar[]) => void;
@@ -803,6 +807,9 @@ export const useStore = create<AppState>()(
 
 
       // Transaksi doorscrieft
+      rekonKlasis: rekonKosong(),
+      setRekonKlasis: (data) => set((state) => ({ rekonKlasis: { ...state.rekonKlasis, ...data } })),
+
       doorscrieftLembars: [],
       setDoorscrieftLembars: (lembars) => set({ doorscrieftLembars: lembars }),
       registerDoorscrieftLembars: (tahun) => set((state) => ({
@@ -1058,6 +1065,16 @@ const loadFromStorage = (): Partial<AppState> => {
       });
     }
 
+    for (const key of ['pemasukans', 'pengeluarans', 'realisasis']) {
+      if (!Array.isArray(parsedAny[key])) continue;
+      parsedAny[key] = (parsedAny[key] as Array<Record<string, unknown>>).filter(Boolean).map((item) => ({
+        ...item,
+        ...(item.tanggal ? { tanggal: safeRestoredDate(item.tanggal) } : {}),
+        createdAt: safeRestoredDate(item.createdAt),
+        ...(item.updatedAt ? { updatedAt: safeRestoredDate(item.updatedAt) } : {}),
+      }));
+    }
+
     if (Array.isArray(parsed.kodeAnggarans)) {
       // no Date fields, keep as-is
     }
@@ -1138,6 +1155,11 @@ if (!Array.isArray(savedLembars) || savedLembars.length === 0) {
 if (saved.doorscrieftTransaksis) {
   useStore.setState({ doorscrieftTransaksis: saved.doorscrieftTransaksis });
 }
+if (Array.isArray(saved.pemasukans)) useStore.setState({ pemasukans: saved.pemasukans });
+if (Array.isArray(saved.pengeluarans)) useStore.setState({ pengeluarans: saved.pengeluarans });
+if (Array.isArray(saved.realisasis)) useStore.setState({ realisasis: saved.realisasis });
+useStore.setState({ rekonKlasis: bacaRekonKlasis(saved.rekonKlasis) ?? bacaRekonLama(localStorage) });
+if (saved.hasUnsavedChanges) useStore.setState({ hasUnsavedChanges: true });
 if (saved.kodeAnggarans) {
   useStore.setState({ kodeAnggarans: saved.kodeAnggarans });
 }
@@ -1227,6 +1249,11 @@ if (Array.isArray((saved as Partial<AppState>).auditLogs)) {
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 useStore.subscribe((state) => {
   const data = {
+    pemasukans: state.pemasukans,
+    pengeluarans: state.pengeluarans,
+    realisasis: state.realisasis,
+    rekonKlasis: state.rekonKlasis,
+    hasUnsavedChanges: state.hasUnsavedChanges,
     doorscrieftTransaksis: state.doorscrieftTransaksis,
     doorscrieftLembars: state.doorscrieftLembars,
     kodeAnggarans: state.kodeAnggarans,
@@ -1277,6 +1304,7 @@ function buildDirtySignature(state: AppState) {
     pemasukans: state.pemasukans,
     pengeluarans: state.pengeluarans,
     realisasis: state.realisasis,
+    rekonKlasis: state.rekonKlasis,
     batangTubuhAnggaranByYear: state.batangTubuhAnggaranByYear,
     batangTubuhProgramByYear: state.batangTubuhProgramByYear,
     doorscrieftTransaksis: state.doorscrieftTransaksis,

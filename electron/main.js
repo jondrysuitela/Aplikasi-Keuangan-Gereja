@@ -73,7 +73,8 @@ let mainWindow;
 let splashWindow;
 let projectFilePath = null;
 let allowWindowClose = false;
-let pendingProjectToOpen = null;
+// Path file .gpm dari klik dua kali yang menunggu diambil renderer setelah login.
+let pendingProjectPath = null;
 let splashStartedAt = 0;
 const SPLASH_MIN_MS = 5000;
 
@@ -380,6 +381,17 @@ function findProjectArg(argv) {
   return (argv || []).find((arg) => typeof arg === 'string' && path.extname(arg).toLowerCase() === '.gpm');
 }
 
+function isProjectData(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return false;
+    return ['doorscrieftTransaksis', 'kodeAnggarans', 'batangTubuhs', 'pemasukans']
+      .some((key) => Array.isArray(parsed[key]));
+  } catch {
+    return false;
+  }
+}
+
 function readProjectFile(filePath) {
   if (!filePath || path.extname(filePath).toLowerCase() !== '.gpm') {
     return { success: false, error: 'File project tidak valid.' };
@@ -387,21 +399,24 @@ function readProjectFile(filePath) {
   if (!fs.existsSync(filePath)) {
     return { success: false, error: 'File project tidak ditemukan.' };
   }
-  projectFilePath = filePath;
-  return { success: true, data: fs.readFileSync(filePath, 'utf-8'), path: filePath };
-}
 
-function sendProjectToRenderer(filePath) {
-  const result = readProjectFile(filePath);
-  if (!result.success) {
-    writeLog('[PROJECT] failed to open external project: ' + result.error);
-    return;
+  const data = fs.readFileSync(filePath, 'utf-8');
+  if (!isProjectData(data)) {
+    return { success: false, error: 'File project rusak atau bukan project Keuangan Gereja.' };
   }
 
-  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isLoading()) {
-    mainWindow.webContents.send('project:openedFromFile', result);
-  } else {
-    pendingProjectToOpen = result;
+  // Tujuan simpan baru diganti setelah isi file terbukti bisa dibuka, supaya
+  // Simpan tidak pernah menimpa file yang gagal dimuat.
+  projectFilePath = filePath;
+  return { success: true, data, path: filePath };
+}
+
+// File belum dibaca di sini. Renderer mengambilnya setelah user login dan setuju,
+// sehingga data di layar dan tujuan simpan selalu berganti bersamaan.
+function requestProjectOpen(filePath) {
+  pendingProjectPath = filePath;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('project:openRequested');
   }
 }
 
@@ -416,7 +431,7 @@ if (!gotSingleInstanceLock) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
-    if (projectArg) sendProjectToRenderer(projectArg);
+    if (projectArg) requestProjectOpen(projectArg);
   });
 }
 
@@ -909,10 +924,6 @@ function createWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     writeLog('Page finished loading');
     revealMainWindowAfterSplash();
-    if (pendingProjectToOpen) {
-      mainWindow.webContents.send('project:openedFromFile', pendingProjectToOpen);
-      pendingProjectToOpen = null;
-    }
   });
   mainWindow.webContents.on('render-process-gone', (event, details) => {
     writeLog('Renderer process gone: ' + JSON.stringify(details));
@@ -967,10 +978,8 @@ function createWindow() {
 
 app.whenReady().then(() => {
   writeLog('App ready');
+  if (initialProjectArg) pendingProjectPath = initialProjectArg;
   createWindow();
-  if (initialProjectArg) {
-    pendingProjectToOpen = readProjectFile(initialProjectArg);
-  }
 }).catch((err) => {
   writeLog('App failed to start: ' + err.stack);
   dialog.showErrorBox('Keuangan Gereja - Startup Error',
@@ -1114,10 +1123,7 @@ const batangTubuhPath = path.join(dataDir, 'batang-tubuh-flat.json');
 const subSeksiDbPath = path.join(dataDir, 'sub-seksi-db.json');
 const subSeksiDbFlatPath = path.join(dataDir, 'sub-seksi-db-flat.json');
 const templateDataDir = app.isPackaged ? bundledDataDir : path.join(__dirname, '..', 'data');
-const templateWorkbookPath = path.join(templateDataDir, 'APLIKASI KEUANGAN TAHUN 2025 FINAL.xlsx');
-// Salinan workbook yang writable di userData — dipakai untuk sinkronisasi
-// Master Kode Anggaran agar tidak menulis ke folder instalasi (Program Files).
-const writableTemplateWorkbookPath = path.join(dataDir, 'APLIKASI KEUANGAN TAHUN 2025 FINAL.xlsx');
+const templateWorkbookPath = path.join(templateDataDir, 'template-export-keuangan.xlsx');
 const mappingWorkbookPath = path.join(templateDataDir, 'MAPPING.xlsx');
 const subSeksiExportDbPath = path.join(templateDataDir, 'sub-seksi-export-db.json');
 const logoImagePath = app.isPackaged
@@ -1135,11 +1141,6 @@ function ensureWritableDataFiles() {
       if (!fs.existsSync(targetPath) && fs.existsSync(seedPath)) {
         fs.copyFileSync(seedPath, targetPath);
       }
-    }
-    // Salin workbook template ke userData agar sinkronisasi kode anggaran bisa menulis.
-    if (!fs.existsSync(writableTemplateWorkbookPath) && fs.existsSync(templateWorkbookPath)) {
-      fs.copyFileSync(templateWorkbookPath, writableTemplateWorkbookPath);
-      writeLog('Template workbook copied to userData: ' + writableTemplateWorkbookPath);
     }
     writeLog('Data directory ready: ' + dataDir);
   } catch (e) {
@@ -1228,58 +1229,9 @@ function normalizeKodeAnggaranItems(items = []) {
   });
 }
 
-function loadKodeAnggaranFromWorkbook() {
-  try {
-    loadXLSX();
-    const workbookPath = fs.existsSync(writableTemplateWorkbookPath) ? writableTemplateWorkbookPath : templateWorkbookPath;
-    if (!fs.existsSync(workbookPath)) return [];
-    const workbook = XLSX.readFile(workbookPath);
-    const dbSheet = workbook.Sheets['DATA BASE2'];
-    if (!dbSheet) return [];
-    const dbRows = XLSX.utils.sheet_to_json(dbSheet, { defval: '' });
-    return normalizeKodeAnggaranItems(dbRows);
-  } catch (e) {
-    console.error('loadKodeAnggaranFromWorkbook failed:', e);
-    return [];
-  }
-}
-
 function loadKodeAnggaranMaster() {
   const dbItems = normalizeKodeAnggaranItems(loadJsonFile(kodeAnggaranPath));
   return dbItems;
-}
-
-function syncKodeAnggaranWorkbook(items = []) {
-  try {
-    loadXLSX();
-    // Sinkronisasi menulis ke salinan writable di userData (kalau ada), bukan
-    // ke folder instalasi yang read-only saat aplikasi terpasang.
-    const workbookPath = fs.existsSync(writableTemplateWorkbookPath) ? writableTemplateWorkbookPath : templateWorkbookPath;
-    if (!fs.existsSync(workbookPath)) return { success: true, skipped: true };
-    const workbook = XLSX.readFile(workbookPath, { cellStyles: true });
-    const rows = [['KODE ANGGARAN', 'MATA ANGGARAN', 'JENIS', 'PARENT KODE', 'AKTIF INPUT']];
-    normalizeKodeAnggaranItems(items).forEach((item) => {
-      rows.push([item.kodeAnggaran, item.mataAnggaran, item.jenisKode === 'judul' ? 'Judul' : 'Isi', item.parentKode || '', item.aktifInput ? 'Ya' : 'Tidak']);
-    });
-
-    const nextSheet = XLSX.utils.aoa_to_sheet(rows);
-    const existingSheet = workbook.Sheets['DATA BASE2'];
-    if (existingSheet) {
-      nextSheet['!cols'] = existingSheet['!cols'] && existingSheet['!cols'].length >= 5
-        ? existingSheet['!cols']
-        : [{ wch: 24 }, { wch: 72 }, { wch: 14 }, { wch: 24 }, { wch: 14 }];
-      nextSheet['!merges'] = existingSheet['!merges'];
-    } else {
-      nextSheet['!cols'] = [{ wch: 24 }, { wch: 72 }, { wch: 14 }, { wch: 24 }, { wch: 14 }];
-      workbook.SheetNames.push('DATA BASE2');
-    }
-    workbook.Sheets['DATA BASE2'] = nextSheet;
-    XLSX.writeFile(workbook, workbookPath);
-    return { success: true };
-  } catch (e) {
-    console.error('syncKodeAnggaranWorkbook failed:', e);
-    return { success: false, error: e.message };
-  }
 }
 
 function readKodeAnggaranImportFile(filePath) {
@@ -1543,14 +1495,7 @@ ipcMain.handle('kodeAnggaran:load', async () => {
 
 ipcMain.handle('kodeAnggaran:save', async (_event, items) => {
   const normalized = normalizeKodeAnggaranItems(items);
-  const jsonResult = saveJsonFile(kodeAnggaranPath, normalized);
-  if (!jsonResult.success) return jsonResult;
-
-  const workbookResult = syncKodeAnggaranWorkbook(normalized);
-  if (!workbookResult.success) {
-    writeLog('[KodeAnggaran] JSON saved, workbook sync skipped/failed: ' + (workbookResult.error || 'unknown error'));
-  }
-  return { success: true, workbookSynced: workbookResult.success && !workbookResult.skipped };
+  return saveJsonFile(kodeAnggaranPath, normalized);
 });
 
 ipcMain.handle('kodeAnggaran:downloadTemplate', async (_event, opts = {}) => {
@@ -1632,12 +1577,7 @@ ipcMain.handle('kodeAnggaran:importTemplate', async () => {
     }
     const replacement = normalizeKodeAnggaranItems(imported)
       .sort((a, b) => a.kodeAnggaran.localeCompare(b.kodeAnggaran, 'id', { numeric: true }));
-    const saveResult = saveJsonFile(kodeAnggaranPath, replacement);
-    if (!saveResult.success) return saveResult;
-    const workbookResult = syncKodeAnggaranWorkbook(replacement);
-    if (!workbookResult.success) {
-      writeLog('[KodeAnggaran] Import saved to JSON, workbook sync skipped/failed: ' + (workbookResult.error || 'unknown error'));
-    }
+    // Belum ditulis ke disk. Renderer menyimpannya setelah password admin benar.
     return {
       success: true,
       path: filePath,
@@ -1646,10 +1586,35 @@ ipcMain.handle('kodeAnggaran:importTemplate', async () => {
       imported: replacement.length,
       total: replacement.length,
       mode: 'replace',
-      workbookSynced: workbookResult.success && !workbookResult.skipped,
     };
   } catch (e) {
     console.error('kodeAnggaran:importTemplate failed:', e);
+    return { success: false, error: e.message || String(e) };
+  }
+});
+
+// --- Import Rekon Klasis: kembalikan isi sheet REKON, penafsiran ada di renderer ---
+
+ipcMain.handle('rekonKlasis:readImport', async () => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import Excel Klasis',
+      properties: ['openFile'],
+      filters: [{ name: 'Excel', extensions: ['xlsx', 'xls'] }],
+    });
+    if (result.canceled || result.filePaths.length === 0) return { success: false, canceled: true };
+    const filePath = result.filePaths[0];
+    loadXLSX();
+    const workbook = XLSX.readFile(filePath);
+    const sheetName = workbook.SheetNames.find((name) => name.trim().toUpperCase() === 'REKON') || workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    // Mulai dari A1 supaya posisi kolom tetap walau kolom pertama kosong.
+    const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1');
+    range.s = { r: 0, c: 0 };
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: true, range });
+    return { success: true, path: filePath, rows };
+  } catch (e) {
+    writeLog('rekonKlasis:readImport failed: ' + (e.stack || e.message || String(e)));
     return { success: false, error: e.message || String(e) };
   }
 });
@@ -1994,10 +1959,7 @@ ipcMain.handle('workbook:exportFull', async (_event, config = {}) => {
   try {
     const { FullWorkbookExportService } = require('./services/full-workbook-export');
     const exporter = new FullWorkbookExportService({
-      templatePaths: [
-        templateWorkbookPath,
-        path.join(process.env.USERPROFILE || '', 'APLIKASI KEUANGAN TAHUN 2025 FINAL.xlsx'),
-      ],
+      templatePaths: [templateWorkbookPath],
     });
 
     const payload = {
@@ -2046,6 +2008,24 @@ ipcMain.handle('excel:exportRealisasiPerbulan', async (_event, config = {}) => {
   } catch (e) {
     console.error('excel:exportRealisasiPerbulan failed:', e);
     return { success: false, error: e.message };
+  }
+});
+
+ipcMain.handle('excel:exportLaporanSemester', async (_event, config = {}) => {
+  try {
+    const { LaporanSemesterExportService } = require('./services/laporan-semester-export');
+    const buffer = await new LaporanSemesterExportService().export(config);
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export Laporan Semester',
+      defaultPath: path.join(app.getPath('documents'), `Laporan_Semester_${config.semester || ''}_${config.tahun || ''}.xlsx`),
+      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }],
+    });
+    if (result.canceled || !result.filePath) return { success: false, canceled: true };
+    fs.writeFileSync(result.filePath, Buffer.from(buffer));
+    return { success: true, path: result.filePath };
+  } catch (e) {
+    writeLog('excel:exportLaporanSemester failed: ' + (e.stack || e.message || String(e)));
+    return { success: false, error: e.message || String(e) };
   }
 });
 
@@ -2116,6 +2096,40 @@ ipcMain.handle('project:openPath', async (_event, filePath) => {
   } catch (e) {
     console.error('project:openPath failed:', e);
     return { success: false, error: e.message };
+  }
+});
+
+// Setelah aplikasi dibuka ulang: sambungkan lagi tujuan Simpan ke file terakhir.
+// Ditolak kalau file itu berubah sesudah terakhir disimpan dari sini, misalnya
+// karena diedit di komputer lain, supaya isinya tidak tertimpa diam-diam.
+ipcMain.handle('project:resume', async (_event, filePath, lastSavedAt) => {
+  try {
+    if (projectFilePath) return { success: projectFilePath === filePath, path: projectFilePath };
+    if (typeof filePath !== 'string' || path.extname(filePath).toLowerCase() !== '.gpm' || !fs.existsSync(filePath)) {
+      return { success: false, error: 'File project tidak ditemukan di lokasi terakhir.' };
+    }
+    if (fs.statSync(filePath).mtimeMs > (Number(lastSavedAt) || 0) + 2000) {
+      return { success: false, error: 'File project berubah sejak terakhir disimpan di sini.' };
+    }
+    projectFilePath = filePath;
+    return { success: true, path: filePath };
+  } catch (e) {
+    return { success: false, error: e.message || String(e) };
+  }
+});
+
+ipcMain.handle('project:getPending', async () => pendingProjectPath);
+
+// accept=false membuang permintaan tanpa mengubah project yang sedang terbuka.
+ipcMain.handle('project:takePending', async (_event, accept) => {
+  const filePath = pendingProjectPath;
+  pendingProjectPath = null;
+  if (!accept || !filePath) return { success: false, canceled: true };
+  try {
+    return readProjectFile(filePath);
+  } catch (e) {
+    writeLog('project:takePending failed: ' + (e.stack || e.message || String(e)));
+    return { success: false, error: e.message || String(e) };
   }
 });
 

@@ -170,7 +170,7 @@ export function BuktiTransaksiPage() {
             Audit Bukti
           </div>
           <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Bukti Transaksi</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Pantau kelengkapan bukti transaksi Doorscrieft Tahun {tahunAktif}.</p>
+          <p className='text-slate-500 dark:text-slate-400'>Pantau kelengkapan bukti transaksi Buku Kas Tahun {tahunAktif}.</p>
         </div>
         <div className='flex flex-wrap gap-2'>
           <Button variant='outline' onClick={checkAttachmentFiles} disabled={isCheckingFiles || stats.totalAttachments === 0}>
@@ -180,7 +180,7 @@ export function BuktiTransaksiPage() {
             <Download className='mr-2 h-4 w-4' /> Export Indeks
           </Button>
           <Button onClick={() => { window.location.hash = '#/doorscrieft'; }}>
-            Buka Doorscrieft
+            Buka Buku Kas
           </Button>
         </div>
       </div>

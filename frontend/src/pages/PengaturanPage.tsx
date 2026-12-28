@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/
 import { generateRecoveryCode, hashPassword } from '@/lib/password';
 import { roleLabel } from '@/lib/permissions';
 import { getElectronAPI } from '@/lib/electron';
+import { hapusRekonLama } from '@/lib/rekonKlasis';
 import { formatCurrency } from '@/lib/utils';
 import { buildBatangTubuhFromMasterKode, buildSubSeksiFromMasterKode } from '@/lib/masterKodeStructure';
 import type { UserAccount, UserRole } from '@/types';
@@ -41,7 +43,7 @@ function buildBackupPreview(rawData: string, fallbackName: string) {
     `File: ${fallbackName}`,
     `Jemaat: ${String(snapshot.namaJemaat || '-')}`,
     `Tahun aktif: ${String(snapshot.tahunAktif || '-')}`,
-    `Doorscrieft: ${countArray(snapshot.doorscrieftTransaksis)} baris`,
+    `Buku Kas: ${countArray(snapshot.doorscrieftTransaksis)} baris`,
     `Kode anggaran: ${countArray(snapshot.kodeAnggarans)} item`,
     `Batang Tubuh: ${countArray(snapshot.batangTubuhs)} kelompok`,
     `Audit log: ${countArray(snapshot.auditLogs)} aktivitas`,
@@ -83,7 +85,18 @@ const compressLoginBackground = (file: File): Promise<string> => new Promise((re
   reader.readAsDataURL(file);
 });
 
+const TABS = [
+  ['profile', 'Profil & Tampilan'],
+  ['access', 'Akun & Akses'],
+  ['year', 'Tutup Buku'],
+  ['project', 'Project & Backup'],
+  ['master', 'Kode Anggaran'],
+  ['status', 'Status & Riwayat'],
+] as const;
+
 export function PengaturanPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = TABS.find(([id]) => id === searchParams.get('tab'))?.[0] ?? 'profile';
   const { user, namaJemaat, setNamaJemaat, kopGereja, setKopGereja, kopKlas, setKopKlas, penandatanganKiriJabatan, setPenandatanganKiriJabatan, penandatanganKiriNama, setPenandatanganKiriNama, penandatanganKananJabatan, setPenandatanganKananJabatan, penandatanganKananNama, setPenandatanganKananNama, appName, setAppName, appSubtitle, setAppSubtitle, loginBackgroundImage, setLoginBackgroundImage, resetLoginBackgroundImage, guestLoginEnabled, setGuestLoginEnabled, tahunAktif, setTahunAktif, lockedYears, lockYear, unlockYear, auditLogs, addAuditLog, clearAuditLogs, activeProjectPath, setActiveProjectPath, lastSavedAt, setLastSavedAt, hasUnsavedChanges, setHasUnsavedChanges, doorscrieftTransaksis, kodeAnggarans, batangTubuhAnggaranByYear, batangTubuhProgramByYear, setBatangTubuhAnggaranByYear, setBatangTubuhProgramByYear } = useStore();
   const [darkMode, setDarkMode] = useState(false);
   const [uploadingBackground, setUploadingBackground] = useState(false);
@@ -252,10 +265,13 @@ export function PengaturanPage() {
     await createAutoBackup('sebelum-restore-backup-history');
 
     try {
+      // Lepas file project yang sedang aktif supaya Simpan meminta lokasi baru,
+      // bukan menimpa file itu dengan isi backup.
+      await getElectronAPI()?.newProject?.();
       restoreSnapshotData(result.data);
-      setActiveProjectPath(result.path || backup.path);
-      setLastSavedAt(new Date());
-      setHasUnsavedChanges(false);
+      setActiveProjectPath(null);
+      setLastSavedAt(null);
+      setHasUnsavedChanges(true);
       addAuditLog('Restore Backup Project', 'Project', backup.name, backup.path);
       toast.success('Backup berhasil dipulihkan.');
       window.location.hash = '#/';
@@ -273,7 +289,13 @@ export function PengaturanPage() {
       if (file) {
         const text = await file.text();
         try {
-          JSON.parse(text);
+          const data = JSON.parse(text);
+          // Data hasil restore belum punya file project; Simpan akan meminta lokasi.
+          data.activeProjectPath = null;
+          data.lastSavedAt = null;
+          data.hasUnsavedChanges = true;
+          // Backup versi lama tidak memuat Rekon Klasis, jadi pakai yang ada sekarang.
+          data.rekonKlasis ??= useStore.getState().rekonKlasis;
           const verified = await adminConfirm({
             title: 'Verifikasi Admin',
             description: `File ${file.name} akan mengganti data lokal aplikasi. Masukkan password admin untuk melanjutkan.`,
@@ -282,7 +304,8 @@ export function PengaturanPage() {
           });
           if (!verified) return;
           await createAutoBackup('sebelum-restore-pengaturan');
-          localStorage.setItem(STORAGE_KEY, text);
+          await getElectronAPI()?.newProject?.();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
           localStorage.removeItem(LEGACY_STORAGE_KEY);
           addAuditLog('Restore Data', 'Backup', file.name, file.name);
           toast.success('Data berhasil direstore. Aplikasi akan dimuat ulang.');
@@ -311,9 +334,11 @@ export function PengaturanPage() {
     });
     if (!verified) return;
     await createAutoBackup('sebelum-hapus-data-pengaturan');
+    await getElectronAPI()?.newProject?.();
     addAuditLog('Hapus Semua Data', 'Database', 'Semua data lokal dihapus');
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
+    hapusRekonLama(localStorage);
     window.location.reload();
   };
 
@@ -437,8 +462,8 @@ export function PengaturanPage() {
     <div className='space-y-6'>
       <div className='flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between'>
         <div>
-          <p className='text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400'>Control Center</p>
-          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Pengaturan Operasional</h1>
+          <p className='text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400'>Aplikasi</p>
+          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Pengaturan</h1>
           <p className='text-slate-500 dark:text-slate-400'>Kelola identitas gereja, akses pengguna, project, backup, dan keamanan tahun anggaran.</p>
         </div>
         <div className='flex flex-wrap gap-2'>
@@ -451,7 +476,26 @@ export function PengaturanPage() {
         </div>
       </div>
 
-      <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-4'>
+      <div role='tablist' aria-label='Bagian pengaturan' className='flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-700'>
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type='button'
+            role='tab'
+            aria-selected={tab === id}
+            onClick={() => setSearchParams({ tab: id }, { replace: true })}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+              tab === id
+                ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className={tab === 'status' ? 'grid gap-3 md:grid-cols-2 xl:grid-cols-4' : 'hidden'}>
         <ControlMetric
           title='Project'
           value={activeProjectPath ? 'File aktif' : 'Belum disimpan'}
@@ -478,27 +522,7 @@ export function PengaturanPage() {
         />
       </div>
 
-      <div className='flex flex-wrap gap-2 rounded-md border bg-white p-2 dark:border-slate-700 dark:bg-slate-800'>
-        {[
-          ['Kesehatan', 'health'],
-          ['Profil Gereja', 'profile'],
-          ['User & Akses', 'access'],
-          ['Project & Backup', 'project'],
-          ['Master Data', 'master'],
-          ['Audit', 'audit'],
-        ].map(([label, target]) => (
-          <Button
-            key={target}
-            variant='ghost'
-            size='sm'
-            onClick={() => document.getElementById(`settings-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-
-      <Card id='settings-health'>
+      <Card hidden={tab !== 'status'}>
         <CardHeader>
           <div className='flex items-start justify-between gap-3'>
             <div>
@@ -551,9 +575,10 @@ export function PengaturanPage() {
         </CardContent>
       </Card>
 
-      <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
+      {/* Isi tab disembunyikan, bukan dilepas, supaya ketikan yang belum disimpan tidak hilang. */}
+      <div className={['profile', 'access', 'year', 'project'].includes(tab) ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-2' : 'hidden'}>
         {/* Identitas Gereja */}
-        <Card id='settings-profile'>
+        <Card hidden={tab !== 'profile'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
               <Building2 className='h-5 w-5 text-slate-500' />
@@ -644,7 +669,7 @@ export function PengaturanPage() {
         </Card>
 
         {/* Aplikasi */}
-        <Card>
+        <Card hidden={tab !== 'profile'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
               <Palette className='h-5 w-5 text-slate-500' />
@@ -728,7 +753,7 @@ export function PengaturanPage() {
         </Card>
 
         {/* Admin & Keamanan */}
-        <Card id='settings-access'>
+        <Card hidden={tab !== 'access'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
               <Shield className='h-5 w-5 text-slate-500' />
@@ -769,7 +794,7 @@ export function PengaturanPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card hidden={tab !== 'access'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
               <Shield className='h-5 w-5 text-slate-500' />
@@ -783,7 +808,7 @@ export function PengaturanPage() {
         </Card>
 
         {/* Tutup Buku */}
-        <Card>
+        <Card hidden={tab !== 'year'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
               <CalendarCheck className='h-5 w-5 text-slate-500' />
@@ -850,7 +875,7 @@ export function PengaturanPage() {
         </Card>
 
         {/* Database */}
-        <Card id='settings-project'>
+        <Card hidden={tab !== 'project'}>
           <CardHeader>
             <CardTitle className='flex items-center gap-2'>
               <Database className='h-5 w-5 text-slate-500' />
@@ -909,7 +934,7 @@ export function PengaturanPage() {
         </Card>
       </div>
 
-      <Card>
+      <Card hidden={tab !== 'project'}>
         <CardHeader>
           <div className='flex items-start justify-between gap-3'>
             <div>
@@ -961,13 +986,13 @@ export function PengaturanPage() {
         </CardContent>
       </Card>
 
-      <Card id='settings-master'>
+      <Card hidden={tab !== 'master'}>
         <CardHeader>
           <CardTitle className='flex items-center gap-2'>
             <Database className='h-5 w-5 text-slate-500' />
             Master Kode Anggaran
           </CardTitle>
-          <CardDescription>Kelola dan audit kode anggaran yang dipakai Doorscrieft, Batang Tubuh, Realisasi, dan laporan</CardDescription>
+          <CardDescription>Kelola dan audit kode anggaran yang dipakai Buku Kas, Batang Tubuh, Realisasi, dan laporan</CardDescription>
         </CardHeader>
         <CardContent>
           <TambahKodeAnggaran />
@@ -975,7 +1000,7 @@ export function PengaturanPage() {
       </Card>
 
       {/* Tentang Aplikasi */}
-      <Card>
+      <Card hidden={tab !== 'status'}>
         <CardHeader>
           <CardTitle className='flex items-center gap-2'>
             <Info className='h-5 w-5 text-slate-500' />
@@ -1012,7 +1037,7 @@ export function PengaturanPage() {
         </CardContent>
       </Card>
 
-      <Card id='settings-audit'>
+      <Card hidden={tab !== 'status'}>
         <CardHeader>
           <div className='flex items-start justify-between gap-3'>
             <div>
@@ -1568,7 +1593,7 @@ function TambahKodeAnggaran() {
     const usage = getUsage(kode);
     if (usage.isUsed) {
       toast.error('Kode anggaran tidak bisa dihapus.', {
-        description: `Masih dipakai di ${usage.usedInDoorscrieft ? 'Doorscrieft' : 'Batang Tubuh'}.`,
+        description: `Masih dipakai di ${usage.usedInDoorscrieft ? 'Buku Kas' : 'Batang Tubuh'}.`,
       });
       return;
     }
@@ -1629,9 +1654,14 @@ function TambahKodeAnggaran() {
         tone: 'warning',
       });
       if (!verified) return;
-      if (Array.isArray(result.items)) {
-        setKodeAnggarans(result.items);
+      const items = result.items || [];
+      if (items.length === 0) {
+        toast.error('Tidak ada kode anggaran valid pada file import.');
+        return;
       }
+      // Master baru ditulis setelah password admin benar.
+      await persistKodeAnggaran(items);
+      setKodeAnggarans(items);
       useStore.getState().addAuditLog(
         'Import Master Kode Anggaran',
         'Kode Anggaran',

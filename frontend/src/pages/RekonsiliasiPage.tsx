@@ -72,8 +72,8 @@ export function RekonsiliasiPage() {
     <div className='space-y-6'>
       <div className='flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between'>
         <div>
-          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Rekonsiliasi</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Cocokkan pemasukan dan pengeluaran kumulatif berdasarkan Kode Anggaran</p>
+          <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Ringkasan Saldo</h1>
+          <p className='text-slate-500 dark:text-slate-400'>Total pemasukan, pengeluaran, dan saldo dari Januari sampai bulan yang dipilih</p>
         </div>
         <ReportPrintButton title={`Rekonsiliasi_Januari_sd_${getMonthName(selectedBulan)}_${tahunAktif}`} />
       </div>
@@ -219,7 +219,7 @@ export function RekonsiliasiPage() {
             ) : (
               <AlertCircle className='h-5 w-5 text-red-600' />
             )}
-            Status Rekonsiliasi
+            Status Saldo
           </CardTitle>
         </CardHeader>
         <CardContent>

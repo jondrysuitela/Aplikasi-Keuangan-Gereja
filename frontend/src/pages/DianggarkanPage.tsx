@@ -3,6 +3,7 @@ import { Calculator, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Dow
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
 import { generateId, formatCurrency } from '@/lib/utils';
 import { can } from '@/lib/permissions';
+import { hitungDariKeterangan, hitungKolomJumlah, rapikanNominalKeterangan } from '@/lib/budgetFormula';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,52 +33,6 @@ function sumPrograms(programs: BatangTubuhProgram[] = []) {
   );
 }
 
-function parseRupiahInput(value: string) {
-  return Number(String(value || '').replace(/[^0-9]/g, '')) || 0;
-}
-
-function parseRupiahCalculationInput(value: string) {
-  const raw = String(value || '').trim();
-  if (!raw) return 0;
-  if (raw.includes('=')) {
-    const rightSide = raw.split('=').pop() || '';
-    const amount = parseRupiahInput(rightSide);
-    if (amount > 0) return amount;
-  }
-  const numberMatches = Array.from(raw.matchAll(/(?:Rp\.?\s*)?\d[\d.]*/gi));
-  const numbers = numberMatches
-    .map((match) => ({
-      amount: parseRupiahInput(match[0]),
-      digitLength: match[0].replace(/[^0-9]/g, '').length,
-      index: match.index || 0,
-      endIndex: (match.index || 0) + match[0].length,
-    }))
-    .filter((item) => item.amount > 0);
-
-  if (numbers.length === 0) return 0;
-  if (numbers.length > 1 && /[x*+:/-]/i.test(raw)) {
-    return numbers.slice(1).reduce((total, item, index) => {
-      const previous = numbers[index];
-      const operatorText = raw.slice(previous.endIndex, item.index);
-      if (operatorText.includes('+')) return total + item.amount;
-      if (operatorText.includes('-')) return total - item.amount;
-      if (operatorText.includes(':') || operatorText.includes('/')) return item.amount > 0 ? total / item.amount : total;
-      return total * item.amount;
-    }, numbers[0].amount);
-  }
-  if (numbers.length > 1 && numbers.some((item) => item.digitLength >= 4)) {
-    return numbers.reduce((total, item) => total * item.amount, 1);
-  }
-  return numbers[0].amount;
-}
-
-function shouldCalculateAmountFromDescription(value: string) {
-  const raw = String(value || '').trim();
-  const numbers = raw.match(/(?:Rp\.?\s*)?\d[\d.]*/gi) || [];
-  if (raw.includes('=')) return numbers.length > 0;
-  return numbers.length > 1 && (/[x*+:/-]/i.test(raw) || numbers.some((item) => item.replace(/[^0-9]/g, '').length >= 4));
-}
-
 function shouldKeepJumlahFormulaDraft(value: string) {
   const raw = String(value || '').trim();
   const numbers = raw.match(/(?:Rp\.?\s*)?\d[\d.]*/gi) || [];
@@ -88,17 +43,6 @@ function shouldKeepJumlahFormulaDraft(value: string) {
 function resizeTextarea(element: HTMLTextAreaElement) {
   element.style.height = 'auto';
   element.style.height = `${Math.max(40, element.scrollHeight)}px`;
-}
-
-function formatRupiahDescriptionInput(value: string) {
-  const raw = String(value || '');
-  if (!raw.trim()) return '';
-  return raw.replace(/(?:Rp\.?\s*)?\d[\d.]*/gi, (match) => {
-    const digits = match.replace(/[^0-9]/g, '');
-    if (digits.length < 4) return match;
-    const amount = Number(digits) || 0;
-    return amount > 0 ? formatCurrency(amount) : match;
-  });
 }
 
 export function DianggarkanPage() {
@@ -250,13 +194,13 @@ export function DianggarkanPage() {
   };
 
   const updateKeteranganRincian = (programId: string, rincianId: string, value: string) => {
-    const keterangan = formatRupiahDescriptionInput(value);
-    if (!shouldCalculateAmountFromDescription(keterangan)) {
+    const keterangan = rapikanNominalKeterangan(value);
+    const amount = hitungDariKeterangan(keterangan);
+    if (amount === null) {
       updateRincian(programId, rincianId, { keterangan });
       return;
     }
-    const amount = parseRupiahCalculationInput(keterangan);
-    setJumlahDraftByRincian((prev) => ({ ...prev, [rincianId]: amount > 0 ? formatCurrency(amount) : '' }));
+    setJumlahDraftByRincian((prev) => ({ ...prev, [rincianId]: formatCurrency(amount) }));
     updateRincian(programId, rincianId, { keterangan, jumlah: amount });
   };
 
@@ -274,7 +218,7 @@ export function DianggarkanPage() {
   };
 
   const updateJumlahRincian = (programId: string, rincianId: string, value: string) => {
-    const amount = parseRupiahCalculationInput(value);
+    const amount = hitungKolomJumlah(value);
     setJumlahDraftByRincian((prev) => ({
       ...prev,
       [rincianId]: shouldKeepJumlahFormulaDraft(value) ? value : amount > 0 ? formatCurrency(amount) : '',
@@ -285,7 +229,7 @@ export function DianggarkanPage() {
   const commitJumlahRincian = (rincianId: string) => {
     setJumlahDraftByRincian((prev) => {
       if (!(rincianId in prev)) return prev;
-      const amount = parseRupiahCalculationInput(prev[rincianId]);
+      const amount = hitungKolomJumlah(prev[rincianId]);
       const next = { ...prev };
       next[rincianId] = amount > 0 ? formatCurrency(amount) : '';
       return next;
@@ -358,7 +302,7 @@ export function DianggarkanPage() {
   const renderProgramBudgetDialog = () => (
     <Dialog open={Boolean(programDialogRow)} onOpenChange={(open) => { if (!open) closeProgramDialog(); }} contentClassName="w-max min-w-[550px] max-w-5xl" draggable placement="top">
       <DialogHeader draggable>
-        <DialogTitle>Susun Dianggarkan</DialogTitle>
+        <DialogTitle>Susun Anggaran</DialogTitle>
       </DialogHeader>
       <DialogContent>
         {programDialogRow && (
@@ -470,7 +414,7 @@ export function DianggarkanPage() {
       </DialogContent>
       <DialogFooter>
         <Button variant="outline" onClick={closeProgramDialog}>Batal</Button>
-        <Button onClick={saveProgramBudget} disabled={!canInput || isYearLocked}>Simpan Dianggarkan</Button>
+        <Button onClick={saveProgramBudget} disabled={!canInput || isYearLocked}>Simpan Anggaran</Button>
       </DialogFooter>
     </Dialog>
   );
@@ -483,15 +427,15 @@ export function DianggarkanPage() {
             <Calculator className="h-4 w-4" />
             Input Anggaran
           </div>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Dianggarkan</h1>
-          <p className="text-slate-500 dark:text-slate-400">Isi program dan rincian anggaran yang tersinkron ke Batang Tubuh.</p>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Susun Anggaran</h1>
+          <p className="text-slate-500 dark:text-slate-400">Isi program dan rincian anggaran per kode anggaran.</p>
         </div>
         <Card>
           <CardContent className="p-6">
             <AppStateMessage
-              title="Struktur Batang Tubuh belum tersedia"
-              detail="Sinkronkan Master Kode Anggaran dari sidebar Batang Tubuh atau Pengaturan terlebih dahulu."
-              actionLabel="Buka Batang Tubuh"
+              title="Struktur anggaran belum tersedia"
+              detail="Sinkronkan Master Kode Anggaran dari halaman Anggaran vs Realisasi atau Pengaturan terlebih dahulu."
+              actionLabel="Buka Anggaran vs Realisasi"
               onAction={() => { window.location.hash = '#/batang-tubuh'; }}
             />
           </CardContent>
@@ -509,8 +453,8 @@ export function DianggarkanPage() {
               <Calculator className="h-4 w-4" />
               Input Anggaran
             </div>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Dianggarkan</h1>
-            <p className="text-slate-500 dark:text-slate-400">Kelola program dan rincian anggaran Tahun {tahunAktif}. Hasilnya langsung tampil di Batang Tubuh.</p>
+            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Susun Anggaran</h1>
+            <p className="text-slate-500 dark:text-slate-400">Kelola program dan rincian anggaran Tahun {tahunAktif}. Hasilnya langsung tampil di Anggaran vs Realisasi.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-md border border-blue-200 bg-blue-50 p-4 shadow-sm dark:border-blue-900/70 dark:bg-blue-950/25">

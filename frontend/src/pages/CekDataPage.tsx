@@ -191,7 +191,7 @@ export function CekDataPage() {
           <p className='text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400'>Quality Control</p>
           <h1 className='text-2xl font-bold text-slate-900 dark:text-white'>Cek Data</h1>
           <p className='text-slate-500 dark:text-slate-400'>
-            Audit transaksi Doorscrieft sebelum laporan dan export Excel Tahun {tahunAktif}.
+            Audit transaksi Buku Kas sebelum laporan dan export Excel Tahun {tahunAktif}.
           </p>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
@@ -200,7 +200,7 @@ export function CekDataPage() {
             Export Hasil Cek
           </Button>
           <Button variant='outline' onClick={() => { window.location.hash = '#/doorscrieft'; }}>
-            Buka Doorscrieft
+            Buka Buku Kas
           </Button>
           <Button variant='outline' onClick={() => { window.location.hash = '#/laporan'; }}>
             Lihat Laporan
@@ -484,7 +484,7 @@ function IssueSection({
                 )}
                 <div className='mt-3 flex justify-end'>
                   <Button variant='outline' size='sm' onClick={() => { window.location.hash = '#/doorscrieft'; }}>
-                    Buka Doorscrieft
+                    Buka Buku Kas
                     <ArrowRight className='ml-2 h-3.5 w-3.5' />
                   </Button>
                 </div>

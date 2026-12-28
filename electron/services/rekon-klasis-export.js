@@ -105,7 +105,7 @@ class RekonKlasisExportService {
     r++;
 
     /* ===== MONTHLY DATA ===== */
-    const labelJan = ["Pendapatan", pendapatanMurniTahunLalu, "", "Belanja", pendapatanMurniTahunLalu, "", "", "Pendapatan Murni", `Tahun ${tahunLalu}`, "", "", ""];
+    const labelJan = ["Pendapatan", fmt(config.penetapanPendapatan), "", "Belanja", fmt(config.penetapanBelanja), "", "", "Pendapatan Murni", `Tahun ${tahunLalu}`, pendapatanMurniTahunLalu, "", ""];
     for (let m = 0; m < 12; m++) {
       const b = bulanan[m + 1] || {};
       const lbl = labelJan[m];
@@ -144,8 +144,8 @@ class RekonKlasisExportService {
     setCell(ws, r, C.H, "", { fill: "FFF1F5F9" });
     setCell(ws, r, C.I, "", { fill: "FFF1F5F9" });
     setCell(ws, r, C.J, "", { fill: "FFF1F5F9" }); r++;
-    // Standalone pendapatanMurniTahunLalu value (like MAPPING)
-    setCell(ws, r, C.A, pendapatanMurniTahunLalu, { align: "right" }); r++;
+    // Dasar Pendamping 7%: pendapatan murni setelah dikurangi 30% dan 1% (rumus A24 di MAPPING REKON)
+    setCell(ws, r, C.A, Math.round(pendapatanMurniTahunLalu * 0.69), { align: "right" }); r++;
 
     /* ===== TANGGUNGAN 6 BULAN ===== */
     setCell(ws, r, C.A, "Tanggungan 6 Bln", { bold: true, fill: "FFF1F5F9" });

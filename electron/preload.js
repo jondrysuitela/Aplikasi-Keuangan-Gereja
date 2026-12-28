@@ -1,9 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("electronAPI", {
-  openFile: () => ipcRenderer.invoke("dialog:openFile"),
-  readExcel: (filePath) => ipcRenderer.invoke("excel:read", filePath),
-  saveFile: (data) => ipcRenderer.invoke("file:save", data),
+  readRekonKlasisImport: () => ipcRenderer.invoke('rekonKlasis:readImport'),
   getAppPath: () => ipcRenderer.invoke("app:getPath"),
   getAppVersion: () => ipcRenderer.invoke("app:getVersion"),
   getAppInfo: () => ipcRenderer.invoke("app:getInfo"),
@@ -20,11 +18,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
       ipcRenderer.removeListener("menu:action", handler);
     };
   },
-  onProjectOpenedFromFile: (callback) => {
-    const handler = (_event, payload) => callback(payload);
-    ipcRenderer.on("project:openedFromFile", handler);
+  onProjectOpenRequested: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on("project:openRequested", handler);
     return () => {
-      ipcRenderer.removeListener("project:openedFromFile", handler);
+      ipcRenderer.removeListener("project:openRequested", handler);
     };
   },
   onCloseRequested: (callback) => {
@@ -64,12 +62,16 @@ contextBridge.exposeInMainWorld("electronAPI", {
   exportDoorscrieftToExcel: (data) => ipcRenderer.invoke('excel:exportDoorscrieft', data),
   previewDoorscrieftImport: (options) => ipcRenderer.invoke('excel:previewDoorscrieftImport', options),
   importDoorscrieftFromExcel: (options) => ipcRenderer.invoke('excel:importDoorscrieft', options),
+  exportLaporanSemester: (config) => ipcRenderer.invoke('excel:exportLaporanSemester', config),
   // Rekon Klasis
   exportRekonKlasis: (config) => ipcRenderer.invoke("excel:exportRekonKlasis", config),
   // Project
   saveProject: (data, defaultName, asNew) => ipcRenderer.invoke('project:save', data, defaultName, !!asNew),
   openProject: () => ipcRenderer.invoke('project:open'),
   openRecentProject: (filePath) => ipcRenderer.invoke('project:openPath', filePath),
+  resumeProject: (filePath, lastSavedAt) => ipcRenderer.invoke('project:resume', filePath, lastSavedAt),
+  getPendingProject: () => ipcRenderer.invoke('project:getPending'),
+  takePendingProject: (accept) => ipcRenderer.invoke('project:takePending', !!accept),
   newProject: () => ipcRenderer.invoke('project:new'),
   createAutoBackup: (data, reason) => ipcRenderer.invoke('backup:createAuto', data, reason),
   saveProjectBackup: (data, defaultName) => ipcRenderer.invoke('backup:saveProject', data, defaultName),

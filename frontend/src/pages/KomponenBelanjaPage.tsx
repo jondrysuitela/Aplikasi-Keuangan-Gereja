@@ -97,10 +97,10 @@ export function KomponenBelanjaPage() {
         <div>
           <div className='flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-300'>
             <ArrowDownCircle className='h-4 w-4' />
-            Referensi Pengeluaran
+            Laporan Pengeluaran
           </div>
-          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Komponen Pengeluaran</h1>
-          <p className='text-slate-500 dark:text-slate-400'>Mata anggaran pengeluaran yang terpakai di Doorscrieft Tahun {tahunAktif}</p>
+          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Pengeluaran per Kode</h1>
+          <p className='text-slate-500 dark:text-slate-400'>Mata anggaran pengeluaran yang terpakai di Buku Kas Tahun {tahunAktif}</p>
         </div>
         <ReportPrintButton title={`Komponen_Pengeluaran_${tahunAktif}`} />
       </div>

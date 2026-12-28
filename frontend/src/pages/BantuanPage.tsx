@@ -37,21 +37,21 @@ const workflowSteps = [
   {
     title: 'Susun Master Kode Anggaran',
     detail: 'Input atau import kode judul dan kode isi dari Pengaturan, lalu sinkronkan ke struktur laporan.',
-    href: '/pengaturan',
+    href: '/pengaturan?tab=master',
   },
   {
-    title: 'Isi Dianggarkan',
-    detail: 'Masukkan program dan rincian program per kode anggaran pada sidebar Dianggarkan.',
+    title: 'Susun Anggaran',
+    detail: 'Masukkan program dan rincian program per kode anggaran di halaman Susun Anggaran.',
     href: '/dianggarkan',
   },
   {
-    title: 'Input Doorscrieft',
+    title: 'Input Buku Kas',
     detail: 'Catat transaksi penerimaan dan pengeluaran harian dengan kode anggaran yang sesuai.',
     href: '/doorscrieft',
   },
   {
     title: 'Cek Data dan Review Laporan',
-    detail: 'Periksa validasi, rekonsiliasi, realisasi per bulan, dan laporan pendapatan/pengeluaran.',
+    detail: 'Periksa validasi, ringkasan saldo, realisasi per bulan, dan rincian transaksi.',
     href: '/cek-data',
   },
 ];
@@ -63,10 +63,22 @@ const helpTopics: HelpTopic[] = [
     summary: 'Pakai alur master data dulu, baru anggaran, transaksi, validasi, laporan.',
     steps: [
       'Mulai dari Pengaturan untuk identitas aplikasi dan Master Kode Anggaran.',
-      'Gunakan Dianggarkan untuk mengisi program dan rincian anggaran.',
-      'Input transaksi di Doorscrieft sesuai kode anggaran.',
+      'Gunakan Susun Anggaran untuk mengisi program dan rincian anggaran.',
+      'Input transaksi di Buku Kas sesuai kode anggaran.',
       'Buka Cek Data sebelum export, print, atau tutup buku.',
       'Simpan project dan buat backup setelah pekerjaan penting selesai.',
+    ],
+  },
+  {
+    title: 'Nama menu yang berubah',
+    category: 'Alur Kerja',
+    summary: 'Isi dan hitungan halamannya sama, hanya nama menunya dibuat lebih mudah dimengerti.',
+    steps: [
+      'Doorscrieft sekarang Buku Kas.',
+      'Dianggarkan sekarang Susun Anggaran.',
+      'Batang Tubuh sekarang Anggaran vs Realisasi.',
+      'Rekonsiliasi sekarang Ringkasan Saldo, dan Rekon Klasis sekarang Laporan ke Klasis.',
+      'Pendapatan/Pengeluaran Perbulan dan Komponen digabung di Rincian Transaksi.',
     ],
   },
   {
@@ -74,7 +86,7 @@ const helpTopics: HelpTopic[] = [
     category: 'Input Data',
     summary: 'Template import mengganti master lama, bukan menggabungkan data.',
     steps: [
-      'Download template dari Pengaturan bagian Master Kode Anggaran.',
+      'Download template dari Pengaturan, tab Kode Anggaran.',
       'Isi kode pendapatan dengan awalan I dan pengeluaran dengan awalan II.',
       'Tandai kode kelompok sebagai Judul dan kode yang dipakai transaksi sebagai Isi.',
       'Import kembali template. Aplikasi akan meminta password admin.',
@@ -82,7 +94,7 @@ const helpTopics: HelpTopic[] = [
     ],
   },
   {
-    title: 'Input transaksi Doorscrieft',
+    title: 'Input transaksi Buku Kas',
     category: 'Input Data',
     summary: 'Riwayat uraian membantu mempercepat input berdasarkan kode anggaran sebelumnya.',
     steps: [

@@ -10,7 +10,7 @@ const MONTH_COLUMNS = [3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
 const SEMESTER_I_COL = 9;
 const SEMESTER_II_COL = 16;
 const TOTAL_COL = 17;
-const TEMPLATE_NAME = 'APLIKASI KEUANGAN TAHUN 2025 FINAL.xlsx';
+const TEMPLATE_NAME = 'template-export-keuangan.xlsx';
 const THEME = {
   navy: '1F3864',
   blue: '2563EB',
@@ -71,6 +71,8 @@ class FullWorkbookExportService {
 
     workbook.creator = 'Aplikasi Keuangan Gereja';
     workbook.modified = new Date();
+    // Template tidak menyimpan hasil rumus, jadi Excel perlu menghitungnya saat dibuka.
+    workbook.calcProperties.fullCalcOnLoad = true;
 
     this._updateTitles(workbook, {
       tahun,
@@ -183,12 +185,14 @@ class FullWorkbookExportService {
     const db = workbook.getWorksheet('DATA BASE2');
     if (!db || !Array.isArray(kodeAnggarans) || kodeAnggarans.length === 0) return;
     for (let r = 2; r <= Math.max(db.rowCount, kodeAnggarans.length + 2); r++) {
-      db.getCell(r, 1).value = null;
-      db.getCell(r, 2).value = null;
+      for (let c = 1; c <= 5; c++) db.getCell(r, c).value = null;
     }
     kodeAnggarans.forEach((item, index) => {
       db.getCell(index + 2, 1).value = normalizeKode(item.kodeAnggaran);
       db.getCell(index + 2, 2).value = item.mataAnggaran || '';
+      db.getCell(index + 2, 3).value = item.jenisKode === 'judul' ? 'Judul' : 'Isi';
+      db.getCell(index + 2, 4).value = item.parentKode || '';
+      db.getCell(index + 2, 5).value = item.aktifInput ? 'Ya' : 'Tidak';
     });
   }
 

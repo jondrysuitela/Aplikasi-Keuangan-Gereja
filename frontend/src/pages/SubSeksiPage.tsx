@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,6 @@ import { ReportPrintButton, ReportPrintDocument } from '@/components/print/Repor
 
 type SubSeksiLoadApi = {
   electronAPI?: {
-    loadSubSeksiDb?: () => Promise<Array<Omit<SubSeksi, 'id'>>>;
-    loadSubSeksi?: () => Promise<Array<Omit<SubSeksi, 'id'>>>;
     saveSubSeksi?: (items: Array<Omit<SubSeksi, 'id'>>) => Promise<{ success: boolean; error?: string }>;
     loadKodeAnggaran?: () => Promise<KodeAnggaranItem[]>;
   };
@@ -91,29 +89,6 @@ function buildSubSeksiFromMasterKode(masterItems: KodeAnggaranItem[] = []) {
 export function SubSeksiPage() {
   const { user, subSeksis, setSubSeksis, doorscrieftTransaksis, tahunAktif, addSubSeksi, updateSubSeksi, kodeAnggarans, setKodeAnggarans } = useStore();
   const canInput = can(user?.role, 'input');
-
-  useEffect(() => {
-    const anyWin = window as unknown as SubSeksiLoadApi;
-    if (!anyWin?.electronAPI?.loadSubSeksi && !anyWin?.electronAPI?.loadSubSeksiDb) return;
-    anyWin.electronAPI
-      .loadSubSeksi?.()
-      .then((items) => {
-        if (Array.isArray(items) && items.length > 0) setSubSeksis(items);
-        else if (anyWin?.electronAPI?.loadSubSeksiDb) {
-          anyWin.electronAPI.loadSubSeksiDb().then((dbItems) => {
-            if (Array.isArray(dbItems) && dbItems.length > 0) setSubSeksis(dbItems);
-          }).catch(() => {});
-        }
-      })
-      .catch(() => {
-        if (anyWin?.electronAPI?.loadSubSeksiDb) {
-          anyWin.electronAPI.loadSubSeksiDb().then((items) => {
-            if (Array.isArray(items) && items.length > 0) setSubSeksis(items);
-          }).catch(() => {});
-        }
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const [isOpen, setIsOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -278,7 +253,7 @@ export function SubSeksiPage() {
     tk: rowsTahun.reduce((s, r) => s + Number(r.pengeluaran || 0), 0),
   }), [rowsTahun]);
 
-  const handleSubmit = (e: React.SyntheticEvent) => {
+  const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
     if (!canInput) {
       toast.error('Role Anda tidak memiliki izin input data.');
@@ -289,12 +264,26 @@ export function SubSeksiPage() {
       return;
     }
 
-    if (editingId) {
-      updateSubSeksi(editingId, { nama: formMaster.nama.trim(), kode: formMaster.kode.trim() });
-      toast.success('Sub Seksi diperbarui.');
-    } else {
-      addSubSeksi({ nama: formMaster.nama.trim(), kode: formMaster.kode.trim() });
-      toast.success('Sub Seksi ditambahkan.');
+    const nama = formMaster.nama.trim();
+    const kode = formMaster.kode.trim();
+    if (subSeksis.some((item) => item.kode === kode && item.id !== editingId)) {
+      toast.error(`Kode ${kode} sudah dipakai Sub Seksi lain.`);
+      return;
+    }
+
+    if (editingId) updateSubSeksi(editingId, { nama, kode });
+    else addSubSeksi({ nama, kode });
+    useStore.getState().setHasUnsavedChanges(true);
+
+    const { electronAPI } = window as unknown as SubSeksiLoadApi;
+    try {
+      const result = await electronAPI?.saveSubSeksi?.(useStore.getState().subSeksis);
+      if (result && !result.success) throw new Error(result.error || 'Error tidak diketahui.');
+      toast.success(editingId ? 'Sub Seksi diperbarui.' : 'Sub Seksi ditambahkan.');
+    } catch (error) {
+      toast.error('Sub Seksi masuk ke project, tapi gagal disimpan ke data aplikasi.', {
+        description: error instanceof Error ? error.message : String(error),
+      });
     }
     setIsOpen(false);
     setEditingId(null);

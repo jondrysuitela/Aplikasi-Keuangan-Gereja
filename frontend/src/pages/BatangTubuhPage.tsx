@@ -4,6 +4,7 @@ import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MenuLainnya } from '@/components/ui/menu-lainnya';
 import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Search, ChevronRight, ChevronDown, Download, Upload, FileSpreadsheet, RotateCcw, Layers3, Target, Activity, Scale } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
@@ -950,8 +951,8 @@ export function BatangTubuhPage() {
               <Layers3 className="h-4 w-4" />
               Struktur Anggaran
             </div>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Batang Tubuh</h1>
-            <p className="text-slate-500 dark:text-slate-400">Pantau anggaran dan realisasi Batang Tubuh Tahun {tahunAktif}</p>
+            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Anggaran vs Realisasi</h1>
+            <p className="text-slate-500 dark:text-slate-400">Bandingkan anggaran dengan transaksi per kode (Batang Tubuh) Tahun {tahunAktif}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={handleSyncFromMasterKode} disabled={isYearLocked || !canInput}>
@@ -992,18 +993,50 @@ export function BatangTubuhPage() {
             <Layers3 className="h-4 w-4" />
             Struktur Anggaran
           </div>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Batang Tubuh</h1>
-          <p className="text-slate-500 dark:text-slate-400">Pantau anggaran dan realisasi Batang Tubuh Tahun {tahunAktif}</p>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">Anggaran vs Realisasi</h1>
+          <p className="text-slate-500 dark:text-slate-400">Bandingkan anggaran dengan transaksi per kode (Batang Tubuh) Tahun {tahunAktif}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <ReportPrintButton title={`Batang_Tubuh_${jenis}_${tahunAktif}`} />
-          <Button variant="outline" onClick={handleSyncFromMasterKode} disabled={isYearLocked || !canInput}>
-            <Layers3 className="mr-2 h-4 w-4" /> Sinkron Master
-          </Button>
           <Button variant="outline" onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" /> Export Excel
           </Button>
-          <Button variant="outline" className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/40" disabled={isYearLocked || !canInput} onClick={async () => {
+          <Button disabled={isYearLocked || !canInput} onClick={async () => {
+            openImportPreview();
+          }}>
+            <Upload className="mr-2 h-4 w-4" /> Import
+          </Button>
+          <MenuLainnya>
+          <Button variant="ghost" className="justify-start" onClick={handleSyncFromMasterKode} disabled={isYearLocked || !canInput}>
+            <Layers3 className="mr-2 h-4 w-4" /> Sinkron Master
+          </Button>
+          <Button variant="ghost" className="justify-start" onClick={async () => {
+            const electronAPI = getBatangTubuhElectronAPI();
+            if (!electronAPI?.downloadBatangTubuhTemplate) {
+              toast.error('Fitur template tidak tersedia di mode ini.');
+              return;
+            }
+            try {
+              let templateSource = batangTubuhs;
+              if (electronAPI?.loadBatangTubuh) {
+                const loaded = await electronAPI.loadBatangTubuh();
+                if (Array.isArray(loaded) && loaded.length > 0) {
+                  templateSource = loaded;
+                  setBatangTubuhs(loaded);
+                }
+              }
+              setTemplatePreviewText(csvSample(',', templateSource));
+              setTemplatePreviewFormat('xlsx');
+            } catch (e) {
+              console.error('Failed to preview JSON template', e);
+              setTemplatePreviewText(csvSample());
+              setTemplatePreviewFormat('xlsx');
+            }
+            setTemplatePreviewOpen(true);
+          }}>
+            <FileSpreadsheet className="mr-2 h-4 w-4" /> Unduh Template
+          </Button>
+          <Button variant="ghost" className="justify-start text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" disabled={isYearLocked || !canInput} onClick={async () => {
             if (isYearLocked) {
               toast.error(`Tahun ${tahunAktif} terkunci. Buka kunci di Pengaturan untuk reset anggaran.`);
               return;
@@ -1066,39 +1099,9 @@ export function BatangTubuhPage() {
               });
             }
           }}>
-            <RotateCcw className="mr-2 h-4 w-4" /> Reset Dianggarkan
+            <RotateCcw className="mr-2 h-4 w-4" /> Reset Semua Anggaran
           </Button>
-          <Button variant="outline" onClick={async () => {
-            const electronAPI = getBatangTubuhElectronAPI();
-            if (!electronAPI?.downloadBatangTubuhTemplate) {
-              toast.error('Fitur template tidak tersedia di mode ini.');
-              return;
-            }
-            try {
-              let templateSource = batangTubuhs;
-              if (electronAPI?.loadBatangTubuh) {
-                const loaded = await electronAPI.loadBatangTubuh();
-                if (Array.isArray(loaded) && loaded.length > 0) {
-                  templateSource = loaded;
-                  setBatangTubuhs(loaded);
-                }
-              }
-              setTemplatePreviewText(csvSample(',', templateSource));
-              setTemplatePreviewFormat('xlsx');
-            } catch (e) {
-              console.error('Failed to preview JSON template', e);
-              setTemplatePreviewText(csvSample());
-              setTemplatePreviewFormat('xlsx');
-            }
-            setTemplatePreviewOpen(true);
-          }}>
-            <FileSpreadsheet className="mr-2 h-4 w-4" /> Template
-          </Button>
-          <Button disabled={isYearLocked || !canInput} onClick={async () => {
-            openImportPreview();
-          }}>
-            <Upload className="mr-2 h-4 w-4" /> Import
-          </Button>
+          </MenuLainnya>
         </div>
       </div>
 
@@ -1189,7 +1192,7 @@ export function BatangTubuhPage() {
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-sm text-slate-500 dark:text-slate-400">Cakupan Data</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Anggaran Terealisasi</p>
             <p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">{operationalSummary.realizationRate}%</p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {operationalSummary.groups} kelompok, {operationalSummary.detailRows} kode
@@ -1292,71 +1295,20 @@ export function BatangTubuhPage() {
                 </Button>
               ))}
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setShowDianggarkan(!showDianggarkan)}
-                className={`rounded-md border p-3 text-left transition ${
-                  showDianggarkan
-                    ? 'border-blue-300 bg-blue-50 shadow-sm dark:border-blue-800 dark:bg-blue-950/30'
-                    : 'border-slate-200 bg-white opacity-75 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className={`text-xs font-semibold uppercase tracking-wide ${showDianggarkan ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 dark:text-slate-400'}`}>Dianggarkan</p>
-                    <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">{formatCurrency(grandTotal.dianggarkan)}</p>
-                  </div>
-                  <span className={`rounded-full px-2 py-1 text-xs font-semibold ${showDianggarkan ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300'}`}>
-                    {showDianggarkan ? 'Aktif' : 'Mati'}
-                  </span>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowRealisasi(!showRealisasi)}
-                className={`rounded-md border p-3 text-left transition ${
-                  showRealisasi
-                    ? 'border-emerald-300 bg-emerald-50 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/30'
-                    : 'border-slate-200 bg-white opacity-75 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className={`text-xs font-semibold uppercase tracking-wide ${showRealisasi ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>Realisasi</p>
-                    <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">{formatCurrency(grandTotal.realisasi)}</p>
-                  </div>
-                  <span className={`rounded-full px-2 py-1 text-xs font-semibold ${showRealisasi ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300'}`}>
-                    {showRealisasi ? 'Aktif' : 'Mati'}
-                  </span>
-                </div>
-              </button>
+            <div className="flex flex-wrap items-center gap-4 text-sm text-slate-700 dark:text-slate-200">
+              <span className="text-slate-500 dark:text-slate-400">Tampilkan kolom:</span>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={showDianggarkan} onChange={(e) => setShowDianggarkan(e.target.checked)} />
+                Dianggarkan
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={showRealisasi} onChange={(e) => setShowRealisasi(e.target.checked)} />
+                Realisasi
+              </label>
             </div>
           </div>
         </CardHeader>
         <CardContent>
-          {/* Grand total */}
-          <div className="grid gap-3 md:grid-cols-3 mb-4">
-            {showDianggarkan && (
-              <div className="p-3 bg-blue-50 dark:bg-blue-900/30 rounded-md border border-blue-200 dark:border-blue-800">
-                <div className="text-xs text-blue-600 dark:text-blue-400 font-medium">Total Dianggarkan</div>
-                <div className="text-lg font-bold text-blue-700 dark:text-blue-300">{formatCurrency(grandTotal.dianggarkan)}</div>
-              </div>
-            )}
-            {showRealisasi && (
-              <div className="p-3 bg-green-50 dark:bg-green-900/30 rounded-md border border-green-200 dark:border-green-800">
-                <div className="text-xs text-green-600 dark:text-green-400 font-medium">Total Realisasi</div>
-                <div className="text-lg font-bold text-green-700 dark:text-green-300">{formatCurrency(grandTotal.realisasi)}</div>
-              </div>
-            )}
-            <div className="p-3 bg-slate-50 dark:bg-slate-700 rounded-md border">
-              <div className="text-xs text-slate-500 dark:text-slate-400">Lebih / Kurang</div>
-              <div className={`text-lg font-bold ${grandTotal.selisih >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                {formatTargetVariance(grandTotal.selisih)}
-              </div>
-            </div>
-          </div>
-
           {/* Table with expandable Batang Tubuh rows */}
           <div className="overflow-auto max-h-[70vh]">
             <table className="w-full text-sm">

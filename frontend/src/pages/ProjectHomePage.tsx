@@ -6,13 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { AppStateMessage } from '@/components/AppStateMessage';
 import { getElectronAPI } from '@/lib/electron';
-import { createAutoBackup, listProjectBackups, restoreSnapshotData, saveProjectBackup, stringifyProjectSnapshot, type ProjectBackupInfo } from '@/lib/projectSnapshot';
+import { createAutoBackup, listProjectBackups, mulaiProjectBaru, restoreSnapshotData, saveProjectBackup, stringifyProjectSnapshot, type ProjectBackupInfo } from '@/lib/projectSnapshot';
 import { can } from '@/lib/permissions';
 import { useAppVersion } from '@/lib/appVersion';
 import { useStore } from '@/stores';
 import { addRecentProject, listRecentProjects, removeRecentProject, type RecentProject } from '@/lib/recentProjects';
 
-const STORAGE_KEY = 'keuangan-gereja-autosave';
 
 function fileName(path?: string | null) {
   if (!path) return 'Belum ada file project';
@@ -233,28 +232,7 @@ export function ProjectHomePage() {
     });
     if (!lanjut) return;
 
-    await createAutoBackup('sebelum-project-baru-dari-home');
-    await getElectronAPI()?.newProject?.();
-    const tahun = new Date().getFullYear();
-    useStore.setState((state) => ({
-      pemasukans: [],
-      pengeluarans: [],
-      realisasis: [],
-      doorscrieftTransaksis: [],
-      batangTubuhAnggaranByYear: {},
-      batangTubuhProgramByYear: {},
-      lockedYears: [],
-      tahunAktif: tahun,
-      selectedBulan: new Date().getMonth() + 1,
-      namaJemaat: projectName,
-      appSubtitle: projectName,
-      user: state.user,
-      activeProjectPath: null,
-      lastSavedAt: null,
-      hasUnsavedChanges: false,
-    }));
-    addAuditLog('Project Baru', 'Project', projectName, projectName);
-    localStorage.removeItem(STORAGE_KEY);
+    await mulaiProjectBaru(projectName, 'sebelum-project-baru-dari-home');
     setNewProjectOpen(false);
     setNewProjectName('');
     toast.success('Project baru siap digunakan.');
@@ -268,7 +246,7 @@ export function ProjectHomePage() {
         <div>
           <div className='flex items-center gap-2 text-sm font-medium text-sky-700 dark:text-sky-300'>
             <Database className='h-4 w-4' />
-            Project Home
+            Project
           </div>
           <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Kelola Project Keuangan</h1>
           <p className='text-slate-500 dark:text-slate-400'>Buka, simpan, backup, dan lanjutkan pekerjaan project Tahun {tahunAktif}.</p>

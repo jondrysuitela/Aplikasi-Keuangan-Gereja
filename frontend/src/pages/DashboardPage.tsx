@@ -292,7 +292,7 @@ export function DashboardPage() {
       tone: transactionCounts.total > 0 ? 'good' : 'warn',
     },
     {
-      label: 'Validasi Doorscrieft',
+      label: 'Validasi Buku Kas',
       detail: validationSummary.errors > 0 ? `${validationSummary.errors} error perlu diperbaiki` : `${validationSummary.warnings} peringatan`,
       tone: validationSummary.errors > 0 ? 'bad' : validationSummary.warnings > 0 ? 'warn' : 'good',
     },
@@ -327,7 +327,7 @@ export function DashboardPage() {
         </div>
         <div className='flex flex-wrap gap-2'>
           <Button variant='outline' onClick={() => { window.location.hash = '#/doorscrieft'; }} disabled={!canInput || isCurrentYearLocked}>
-            <Upload className='mr-2 h-4 w-4' /> Input Data
+            <Upload className='mr-2 h-4 w-4' /> Buka Buku Kas
           </Button>
           <Button variant='outline' onClick={() => { window.location.hash = '#/cek-data'; }}>
             <ClipboardCheck className='mr-2 h-4 w-4' /> Cek Data
@@ -502,9 +502,9 @@ export function DashboardPage() {
       <div className='grid gap-4 lg:grid-cols-3'>
         <WorkflowCard
           title='1. Input dan Import'
-          detail={isCurrentYearLocked ? `Tahun ${tahunAktif} terkunci. Buka kunci dari Pengaturan untuk mengubah data.` : 'Masukkan transaksi Doorscrieft atau import data operasional.'}
+          detail={isCurrentYearLocked ? `Tahun ${tahunAktif} terkunci. Buka kunci dari Pengaturan untuk mengubah data.` : 'Masukkan transaksi Buku Kas atau import data operasional.'}
           icon={<Upload className='h-5 w-5' />}
-          action='Buka Doorscrieft'
+          action='Buka Buku Kas'
           disabled={!canInput || isCurrentYearLocked}
           onClick={() => { window.location.hash = '#/doorscrieft'; }}
         />

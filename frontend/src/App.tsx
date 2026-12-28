@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import { RincianLayout } from '@/components/RincianLayout';
 import { Layout } from '@/components/Layout';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { AdminConfirmProvider } from '@/components/ui/admin-confirm-dialog';
@@ -21,13 +22,10 @@ const DoorscrieftInputPage = lazy(() => import('@/pages/DoorscrieftInputPage').t
 const KomponenBelanjaPage = lazy(() => import('@/pages/KomponenBelanjaPage').then((m) => ({ default: m.KomponenBelanjaPage })));
 const KomponenPendapatanPage = lazy(() => import('@/pages/KomponenPendapatanPage').then((m) => ({ default: m.KomponenPendapatanPage })));
 const LaporanBulananPage = lazy(() => import('@/pages/LaporanBulananPage').then((m) => ({ default: m.LaporanBulananPage })));
-const PemasukanPage = lazy(() => import('@/pages/PemasukanPage').then((m) => ({ default: m.PemasukanPage })));
 const PendapatanPerbulanPage = lazy(() => import('@/pages/PendapatanPerbulanPage').then((m) => ({ default: m.PendapatanPerbulanPage })));
 const PengaturanPage = lazy(() => import('@/pages/PengaturanPage').then((m) => ({ default: m.PengaturanPage })));
-const PengeluaranPage = lazy(() => import('@/pages/PengeluaranPage').then((m) => ({ default: m.PengeluaranPage })));
 const PengeluaranPerbulanPage = lazy(() => import('@/pages/PengeluaranPerbulanPage').then((m) => ({ default: m.PengeluaranPerbulanPage })));
 const ProjectHomePage = lazy(() => import('@/pages/ProjectHomePage').then((m) => ({ default: m.ProjectHomePage })));
-const RealisasiPage = lazy(() => import('@/pages/RealisasiPage').then((m) => ({ default: m.RealisasiPage })));
 const RekonsiliasiPage = lazy(() => import('@/pages/RekonsiliasiPage').then((m) => ({ default: m.RekonsiliasiPage })));
 const RekonKlasisPage = lazy(() => import('@/pages/RekonKlasisPage').then((m) => ({ default: m.RekonKlasisPage })));
 const SubSeksiPage = lazy(() => import('@/pages/SubSeksiPage').then((m) => ({ default: m.SubSeksiPage })));
@@ -115,14 +113,16 @@ function ProtectedApp() {
           <Route path="/" element={<ProjectHomePage />} />
           <Route path="/dianggarkan" element={<DianggarkanPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/pemasukan" element={<PemasukanPage />} />
-          <Route path="/pengeluaran" element={<PengeluaranPage />} />
+          <Route path="/pemasukan" element={<Navigate to="/doorscrieft" replace />} />
+          <Route path="/pengeluaran" element={<Navigate to="/doorscrieft" replace />} />
           <Route path="/laporan" element={<LaporanBulananPage />} />
-          <Route path="/realisasi" element={<RealisasiPage />} />
-          <Route path="/pendapatan-perbulan" element={<PendapatanPerbulanPage />} />
-          <Route path="/pengeluaran-perbulan" element={<PengeluaranPerbulanPage />} />
-          <Route path="/komp-pendapatan" element={<KomponenPendapatanPage />} />
-          <Route path="/komp-belanja" element={<KomponenBelanjaPage />} />
+          <Route path="/realisasi" element={<Navigate to="/batang-tubuh" replace />} />
+          <Route element={<RincianLayout />}>
+            <Route path="/pendapatan-perbulan" element={<PendapatanPerbulanPage />} />
+            <Route path="/pengeluaran-perbulan" element={<PengeluaranPerbulanPage />} />
+            <Route path="/komp-pendapatan" element={<KomponenPendapatanPage />} />
+            <Route path="/komp-belanja" element={<KomponenBelanjaPage />} />
+          </Route>
           <Route path="/batang-tubuh" element={<BatangTubuhPage />} />
           <Route path="/rekonsiliasi" element={<RekonsiliasiPage />} />
           <Route path="/sub-seksi" element={<SubSeksiPage />} />

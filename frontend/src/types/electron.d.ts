@@ -39,9 +39,7 @@ export type ProjectOpenPayload = ElectronResult<{
 }>;
 
 export interface ElectronAPI {
-  openFile: () => Promise<unknown>;
-  readExcel: (filePath: string) => Promise<unknown>;
-  saveFile: (data: unknown) => Promise<unknown>;
+  readRekonKlasisImport: () => Promise<ElectronResult<{ path?: string; rows?: unknown[][] }>>;
   getAppPath: () => Promise<string>;
   getAppVersion: () => Promise<string>;
   getAppInfo: () => Promise<AppInfo>;
@@ -52,7 +50,7 @@ export interface ElectronAPI {
   maximize: () => void;
   close: () => void;
   onMenuAction: (callback: (action: string) => void) => (() => void) | undefined;
-  onProjectOpenedFromFile: (callback: (payload: ProjectOpenPayload) => void) => (() => void) | undefined;
+  onProjectOpenRequested: (callback: () => void) => (() => void) | undefined;
   onCloseRequested: (callback: () => void) => (() => void) | undefined;
 
   loadDataKodeAnggaran: () => Promise<KodeAnggaranItem[]>;
@@ -76,6 +74,7 @@ export interface ElectronAPI {
   downloadBatangTubuhTemplate: (opts?: { format?: 'csv' | 'xlsx' | 'txt' | 'json'; tahun?: number; batangTubuhProgramByYear?: Record<string, unknown> }) => Promise<ElectronResult<{ path?: string }>>;
   exportFullWorkbook: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
   exportRealisasiPerbulan: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
+  exportLaporanSemester: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
   exportRekonKlasis: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
 
   loadDoorscrieft: () => Promise<unknown[]>;
@@ -86,6 +85,9 @@ export interface ElectronAPI {
   saveProject: (data: string, defaultName: string, asNew?: boolean) => Promise<ElectronResult<{ path?: string }>>;
   openProject: () => Promise<ProjectOpenPayload>;
   openRecentProject: (filePath: string) => Promise<ProjectOpenPayload>;
+  resumeProject: (filePath: string, lastSavedAt: number) => Promise<ElectronResult<{ path?: string }>>;
+  getPendingProject: () => Promise<string | null>;
+  takePendingProject: (accept: boolean) => Promise<ProjectOpenPayload>;
   newProject: () => Promise<ElectronResult>;
   createAutoBackup: (data: string, reason: string) => Promise<ElectronResult<{ path?: string }>>;
   saveProjectBackup: (data: string, defaultName: string) => Promise<ElectronResult<{ path?: string }>>;

@@ -1,15 +1,16 @@
 import { useStore } from '@/stores';
 import { getElectronAPI } from '@/lib/electron';
+import { bacaRekonKlasis, rekonKosong } from '@/lib/rekonKlasis';
 import type { ProjectBackupInfo } from '@/types/electron';
 
 export type { ProjectBackupInfo };
 
+// Akun, password, dan user yang sedang login milik perangkat, bukan project.
+// Karena itu tidak ditulis ke file .gpm dan diabaikan saat file lama dibuka.
 export function buildProjectSnapshot() {
   const state = useStore.getState();
 
   return {
-    user: state.user ?? null,
-    userAccounts: state.userAccounts,
     kategoriPendapatans: state.kategoriPendapatans,
     kategoriBelanjas: state.kategoriBelanjas,
     subSeksis: state.subSeksis,
@@ -22,6 +23,7 @@ export function buildProjectSnapshot() {
     batangTubuhProgramByYear: state.batangTubuhProgramByYear,
     doorscrieftTransaksis: state.doorscrieftTransaksis,
     doorscrieftLembars: state.doorscrieftLembars,
+    rekonKlasis: state.rekonKlasis,
     tahunAktif: state.tahunAktif,
     lockedYears: state.lockedYears,
     selectedBulan: state.selectedBulan,
@@ -37,12 +39,6 @@ export function buildProjectSnapshot() {
     appName: state.appName,
     appSubtitle: state.appSubtitle,
     loginBackgroundImage: state.loginBackgroundImage,
-    adminUsername: state.adminUsername,
-    adminPassword: state.adminPassword,
-    adminPasswordHash: state.adminPasswordHash,
-    adminRecoveryCodeHash: state.adminRecoveryCodeHash,
-    adminRecoveryCodeCreatedAt: state.adminRecoveryCodeCreatedAt,
-    guestLoginEnabled: state.guestLoginEnabled,
     auditLogs: state.auditLogs,
     activeProjectPath: state.activeProjectPath,
     lastSavedAt: state.lastSavedAt,
@@ -131,19 +127,6 @@ export function restoreSnapshotData(rawData: string) {
   if (Array.isArray(parsed.auditLogs)) {
     parsed.auditLogs = parsed.auditLogs.filter(isSnapshotRecord).map((item) => restoreDates(item, ['createdAt']));
   }
-  const user = isSnapshotRecord(parsed.user) ? parsed.user : null;
-  if (user?.createdAt && typeof user.createdAt === 'string') {
-    user.createdAt = new Date(user.createdAt);
-  }
-  if (user?.role && !['admin', 'bendahara', 'guest'].includes(String(user.role))) {
-    user.role = 'guest';
-  }
-  if (Array.isArray(parsed.userAccounts)) {
-    parsed.userAccounts = parsed.userAccounts
-      .filter(isSnapshotRecord)
-      .filter((item) => item.role === 'admin' || item.role === 'bendahara')
-      .map((item) => restoreDates(item, ['createdAt', 'updatedAt']));
-  }
   if (parsed.lastSavedAt && typeof parsed.lastSavedAt === 'string') {
     parsed.lastSavedAt = new Date(parsed.lastSavedAt);
   }
@@ -157,7 +140,6 @@ export function restoreSnapshotData(rawData: string) {
     'pemasukans',
     'pengeluarans',
     'doorscrieftTransaksis',
-    'doorscrieftLembars',
     'kodeAnggarans',
     'subSeksis',
     'batangTubuhs',
@@ -167,34 +149,32 @@ export function restoreSnapshotData(rawData: string) {
     'organizationLevel',
     'namaJemaat',
     'tahunAktif',
-    'user',
-    'userAccounts',
     'kopGereja',
     'kopKlas',
     'penandatanganKiriJabatan',
     'penandatanganKananJabatan',
     'appName',
     'appSubtitle',
-    'adminUsername',
-    'adminPassword',
-    'adminPasswordHash',
-    'adminRecoveryCodeHash',
     'kategoriPendapatans',
     'kategoriBelanjas',
     'realisasis',
     'selectedBulan',
   ].forEach(copyIfTruthy);
 
-  // Array kosong pada snapshot adalah instruksi reset yang valid, khususnya
-  // saat project/master baru tidak memiliki lembar Doorscrieft.
-  if (Array.isArray(parsed.doorscrieftLembars)) nextState.doorscrieftLembars = parsed.doorscrieftLembars;
+  // Daftar lembar selalu diganti, supaya lembar project sebelumnya tidak terbawa.
+  // File lama tanpa daftar ini tetap aman: lembarnya dibaca dari transaksi.
+  nextState.doorscrieftLembars = Array.isArray(parsed.doorscrieftLembars) ? parsed.doorscrieftLembars : [];
+
+  // File sebelum v1.8.3 tidak memuat data Rekon Klasis. Data di komputer ini
+  // dipertahankan hanya kalau file itu milik jemaat yang sama.
+  const current = useStore.getState();
+  nextState.rekonKlasis = bacaRekonKlasis(parsed.rekonKlasis)
+    ?? (parsed.namaJemaat === current.namaJemaat ? current.rekonKlasis : rekonKosong());
 
   if (Array.isArray(parsed.lockedYears)) nextState.lockedYears = parsed.lockedYears;
   if (parsed.penandatanganKiriNama !== undefined) nextState.penandatanganKiriNama = parsed.penandatanganKiriNama ?? '';
   if (parsed.penandatanganKananNama !== undefined) nextState.penandatanganKananNama = parsed.penandatanganKananNama ?? '';
   if (Object.prototype.hasOwnProperty.call(parsed, 'loginBackgroundImage')) nextState.loginBackgroundImage = parsed.loginBackgroundImage ?? null;
-  if (parsed.guestLoginEnabled !== undefined) nextState.guestLoginEnabled = !!parsed.guestLoginEnabled;
-  if (parsed.adminRecoveryCodeCreatedAt !== undefined) nextState.adminRecoveryCodeCreatedAt = parsed.adminRecoveryCodeCreatedAt ? new Date(String(parsed.adminRecoveryCodeCreatedAt)) : null;
   if (Array.isArray(parsed.auditLogs)) nextState.auditLogs = parsed.auditLogs;
   if (parsed.activeProjectPath !== undefined) nextState.activeProjectPath = parsed.activeProjectPath ?? null;
   if (parsed.lastSavedAt !== undefined) nextState.lastSavedAt = parsed.lastSavedAt ?? null;
@@ -202,4 +182,30 @@ export function restoreSnapshotData(rawData: string) {
   useStore.setState(nextState as Partial<ReturnType<typeof useStore.getState>>);
 
   return parsed;
+}
+
+/** Kosongkan data kerja untuk project baru. Akun, master kode, dan identitas aplikasi tetap. */
+export async function mulaiProjectBaru(namaProject: string, alasanBackup: string) {
+  await createAutoBackup(alasanBackup);
+  await getElectronAPI()?.newProject?.();
+  const sekarang = new Date();
+  useStore.setState({
+    pemasukans: [],
+    pengeluarans: [],
+    realisasis: [],
+    doorscrieftTransaksis: [],
+    doorscrieftLembars: [],
+    rekonKlasis: rekonKosong(),
+    batangTubuhAnggaranByYear: {},
+    batangTubuhProgramByYear: {},
+    lockedYears: [],
+    tahunAktif: sekarang.getFullYear(),
+    selectedBulan: sekarang.getMonth() + 1,
+    namaJemaat: namaProject,
+    appSubtitle: namaProject,
+    activeProjectPath: null,
+    lastSavedAt: null,
+  });
+  useStore.setState({ hasUnsavedChanges: false });
+  useStore.getState().addAuditLog('Project Baru', 'Project', namaProject, namaProject);
 }

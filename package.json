@@ -11,7 +11,7 @@
     "build:electron": "electron-builder --win --publish never",
     "start": "electron .",
     "test": "npm run test:export",
-    "test:export": "node --test test/export/doorscrieft-export.test.js test/export/sub-seksi-export.test.js test/export/batang-tubuh-export.test.js test/export/dianggarkan-export.test.js test/export/doorscrieft-import.test.js test/export/realisasi-perbulan-export.test.js",
+    "test:export": "node --test test/export/doorscrieft-export.test.js test/export/sub-seksi-export.test.js test/export/batang-tubuh-export.test.js test/export/dianggarkan-export.test.js test/export/doorscrieft-import.test.js test/export/realisasi-perbulan-export.test.js test/export/laporan-semester-export.test.js test/export/template-privacy.test.js test/lib/perhitungan.test.js",
     "test:export:doorscrieft": "node --test test/export/doorscrieft-export.test.js",
     "test:export:sub-seksi": "node --test test/export/sub-seksi-export.test.js",
     "test:export:batang-tubuh": "node --test test/export/batang-tubuh-export.test.js",
@@ -97,8 +97,8 @@
         "to": "data/sub-seksi-db-flat.json"
       },
       {
-        "from": "data/APLIKASI KEUANGAN TAHUN 2025 FINAL.xlsx",
-        "to": "data/APLIKASI KEUANGAN TAHUN 2025 FINAL.xlsx"
+        "from": "data/template-export-keuangan.xlsx",
+        "to": "data/template-export-keuangan.xlsx"
       },
       {
         "from": "data/MAPPING.xlsx",

@@ -2,11 +2,12 @@ import { Link, useLocation } from 'react-router-dom';
 import { cn, getYearOptions } from '@/lib/utils';
 import { churchLogoUrl } from '@/lib/assets';
 import { useAppVersion } from '@/lib/appVersion';
-import { createAutoBackup, restoreSnapshotData, saveProjectBackup, stringifyProjectSnapshot } from '@/lib/projectSnapshot';
+import { createAutoBackup, mulaiProjectBaru, restoreSnapshotData, saveProjectBackup, stringifyProjectSnapshot } from '@/lib/projectSnapshot';
 import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
 import { can, type Permission } from '@/lib/permissions';
 import { getElectronAPI } from '@/lib/electron';
 import { addRecentProject } from '@/lib/recentProjects';
+import { RINCIAN_PATHS } from '@/lib/rincianPaths';
 import { getReleaseNote } from '@/lib/releaseNotes';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
@@ -14,7 +15,8 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEven
 import { toast } from 'sonner';
 import {
   LayoutDashboard,
-  ArrowUpCircle,
+  Church,
+  Scale,
   FileText,
   BarChart3,
   Settings,
@@ -41,34 +43,60 @@ import type { SubSeksi } from '@/types';
 type NavigationItem = {
   name: string;
   href: string;
+  /** Nama lama atau istilah resminya, tampil saat kursor diarahkan ke menu. */
+  hint?: string;
+  /** Semua alamat yang termasuk menu ini, kalau lebih dari satu. */
+  paths?: string[];
   icon: ComponentType<{ size?: number; className?: string }>;
   adminOnly?: boolean;
   permission?: Permission;
 };
 
-const navigation: NavigationItem[] = [
-  { name: 'Project Home', href: '/', icon: HardDrive },
-  { name: 'Dianggarkan', href: '/dianggarkan', icon: Calculator },
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Realisasi Perbulan', href: '/laporan', icon: FileText },
-  { name: 'Pendapatan Perbulan', href: '/pendapatan-perbulan', icon: BookOpen },
-  { name: 'Pengeluaran Perbulan', href: '/pengeluaran-perbulan', icon: Wallet },
-  { name: 'Komponen Pendapatan', href: '/komp-pendapatan', icon: BarChart3 },
-  { name: 'Komponen Pengeluaran', href: '/komp-belanja', icon: BarChart3 },
-  { name: 'Batang Tubuh', href: '/batang-tubuh', icon: ArrowUpCircle },
-  { name: 'Rekonsiliasi', href: '/rekonsiliasi', icon: Calendar },
-  { name: 'Rekon Klasis', href: '/rekon-klasis', icon: FileText },
-  { name: 'Sub Seksi', href: '/sub-seksi', icon: Users },
-  { name: 'Doorscrieft', href: '/doorscrieft', icon: FileText },
-  { name: 'Bukti Transaksi', href: '/bukti-transaksi', icon: Paperclip, permission: 'attachment' },
-  { name: 'Cek Data', href: '/cek-data', icon: ShieldCheck },
-  { name: 'Laporan Semester', href: '/laporan-semester', icon: Calendar },
-  { name: 'Bantuan', href: '/bantuan', icon: HelpCircle },
-  { name: 'Riwayat Aktivitas', href: '/audit-log', icon: History, adminOnly: true },
-
-  { name: 'Pengaturan', href: '/pengaturan', icon: Settings },
+const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
+  {
+    label: 'Beranda',
+    items: [
+      { name: 'Project', href: '/', icon: HardDrive },
+      { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: 'Input',
+    items: [
+      { name: 'Buku Kas', hint: 'Doorscrieft', href: '/doorscrieft', icon: BookOpen },
+      { name: 'Bukti Transaksi', href: '/bukti-transaksi', icon: Paperclip, permission: 'attachment' },
+      { name: 'Cek Data', href: '/cek-data', icon: ShieldCheck },
+    ],
+  },
+  {
+    label: 'Anggaran',
+    items: [
+      { name: 'Susun Anggaran', hint: 'Dianggarkan', href: '/dianggarkan', icon: Calculator },
+      { name: 'Anggaran vs Realisasi', hint: 'Batang Tubuh', href: '/batang-tubuh', icon: Scale },
+      { name: 'Sub Seksi', href: '/sub-seksi', icon: Users },
+    ],
+  },
+  {
+    label: 'Laporan',
+    items: [
+      { name: 'Realisasi Perbulan', href: '/laporan', icon: FileText },
+      { name: 'Rincian Transaksi', hint: 'Pendapatan/Pengeluaran Perbulan dan Komponen', href: RINCIAN_PATHS[0], paths: RINCIAN_PATHS, icon: BarChart3 },
+      { name: 'Laporan Semester', href: '/laporan-semester', icon: Calendar },
+      { name: 'Ringkasan Saldo', hint: 'Rekonsiliasi', href: '/rekonsiliasi', icon: Wallet },
+      { name: 'Laporan ke Klasis', hint: 'Rekon Klasis', href: '/rekon-klasis', icon: Church },
+    ],
+  },
+  {
+    label: 'Lainnya',
+    items: [
+      { name: 'Bantuan', href: '/bantuan', icon: HelpCircle },
+      { name: 'Riwayat Aktivitas', href: '/audit-log', icon: History, adminOnly: true },
+      { name: 'Pengaturan', href: '/pengaturan', icon: Settings, adminOnly: true },
+    ],
+  },
 ];
 
+const SUB_SEKSI_MIGRATED_KEY = 'keuangan-gereja-sub-seksi-ikut-project';
 const UPDATE_SEEN_KEY_PREFIX = 'keuangan-gereja-update-seen';
 
 function getProjectFileName(projectPath?: string | null) {
@@ -149,6 +177,68 @@ export function Layout({ children }: { children: React.ReactNode }) {
   // Handler menu Electron selalu diperbarui tiap render agar tidak membaca
   // data lama (stale closure) saat user menekan aksi File > Export/Simpan.
   const menuActionRef = useRef<(action: string) => void>(() => {});
+  const isOpeningPendingRef = useRef(false);
+
+  // Membuka file .gpm yang diklik dua kali dari Windows.
+  const openPendingProject = async () => {
+    const electronAPI = getElectronAPI();
+    if (!electronAPI?.getPendingProject || isOpeningPendingRef.current) return;
+    isOpeningPendingRef.current = true;
+    try {
+      const pendingPath = await electronAPI.getPendingProject();
+      if (!pendingPath) return;
+      const fileName = getProjectFileName(pendingPath);
+
+      if (!can(useStore.getState().user?.role, 'restore')) {
+        await electronAPI.takePendingProject(false);
+        toast.error(`${fileName} tidak dibuka.`, { description: 'Role Anda tidak memiliki izin membuka project.' });
+        return;
+      }
+
+      if (useStore.getState().hasUnsavedChanges) {
+        const lanjut = await confirm({
+          title: `Buka ${fileName}?`,
+          description: 'Ada perubahan yang belum disimpan. Auto backup akan dibuat sebelum file ini dibuka.',
+          confirmText: 'Buka Project',
+          tone: 'warning',
+        });
+        if (!lanjut) {
+          await electronAPI.takePendingProject(false);
+          return;
+        }
+      }
+
+      const backup = await createAutoBackup('sebelum-buka-project-dari-file');
+      if (!backup.success) {
+        await electronAPI.takePendingProject(false);
+        toast.error(`${fileName} tidak dibuka karena auto backup gagal dibuat.`);
+        return;
+      }
+
+      const result = await electronAPI.takePendingProject(true);
+      if (!result.success || !result.data) {
+        toast.error(result.error || 'Gagal membuka file project.');
+        return;
+      }
+      restoreSnapshotData(result.data);
+      setActiveProjectPath(result.path || null);
+      setLastSavedAt(new Date());
+      setHasUnsavedChanges(false);
+      addRecentProject(result.path);
+      addAuditLog('Buka Project dari File', 'Project', result.path || '', result.path || '');
+      toast.success('Project berhasil dibuka.', { description: result.path || '' });
+      window.location.hash = '#/';
+    } catch (error) {
+      console.error('[PROJECT] Failed to open pending project:', error);
+      toast.error('Gagal membuka file project.');
+    } finally {
+      isOpeningPendingRef.current = false;
+    }
+  };
+  const openPendingProjectRef = useRef(openPendingProject);
+  useEffect(() => {
+    openPendingProjectRef.current = openPendingProject;
+  });
 
   useEffect(() => {
     if (!appVersion || appVersion === 'dev') return;
@@ -194,26 +284,41 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  // Load Sub Seksi from database on mount
+  // Sub Seksi mengikuti project. Data aplikasi hanya mengisi kalau project belum
+  // punya, plus sekali setelah pembaruan agar hasil sinkron versi lama tidak hilang.
+  const belumPunyaSubSeksi = useStore((state) => !state.subSeksis.some((item) => item.anak?.length));
   useEffect(() => {
     const electronAPI = getElectronAPI();
-    if (!electronAPI?.loadSubSeksiDb) return;
-    electronAPI.loadSubSeksiDb()
+    if (!electronAPI?.loadSubSeksi) return;
+    if (!belumPunyaSubSeksi && localStorage.getItem(SUB_SEKSI_MIGRATED_KEY)) return;
+    electronAPI.loadSubSeksi()
       .then((items) => {
-        if (Array.isArray(items) && items.length > 0) {
-          setSubSeksis(items as SubSeksi[]);
-        }
+        if (Array.isArray(items) && items.length > 0) setSubSeksis(items as SubSeksi[]);
+        localStorage.setItem(SUB_SEKSI_MIGRATED_KEY, '1');
       })
       .catch(() => {});
-  }, [setSubSeksis]);
+  }, [belumPunyaSubSeksi, setSubSeksis]);
 
   useEffect(() => {
     const electronAPI = getElectronAPI();
     electronAPI?.getAppInfo?.()
-      .then((info) => {
+      .then(async (info) => {
         if (!info) return;
         setAppInfo(info);
-        if (info.projectFilePath) setActiveProjectPath(info.projectFilePath);
+        if (info.projectFilePath) {
+          setActiveProjectPath(info.projectFilePath);
+          return;
+        }
+        // Setelah aplikasi dibuka ulang, sambungkan lagi Simpan ke file terakhir.
+        const { activeProjectPath: lastPath, lastSavedAt: savedAt } = useStore.getState();
+        if (!lastPath || !electronAPI.resumeProject) return;
+        const result = await electronAPI.resumeProject(lastPath, savedAt ? new Date(savedAt).getTime() : 0);
+        if (result.success || useStore.getState().activeProjectPath !== lastPath) return;
+        setActiveProjectPath(null);
+        toast.warning(`${getProjectFileName(lastPath)} tidak tersambung lagi.`, {
+          description: `${result.error || ''} Data kerja tetap ada; Simpan akan meminta lokasi.`,
+          duration: 12000,
+        });
       })
       .catch(() => {});
   }, [setActiveProjectPath]);
@@ -221,25 +326,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const electronAPI = getElectronAPI();
 
-    const cleanupProject = electronAPI?.onProjectOpenedFromFile?.(async (payload) => {
-      if (!payload.success || !payload.data) {
-        toast.error(payload.error || 'Gagal membuka file project.');
-        return;
-      }
-
-      try {
-        await createAutoBackup('sebelum-buka-project-dari-file');
-        restoreSnapshotData(payload.data);
-        setActiveProjectPath(payload.path || null);
-        setLastSavedAt(new Date());
-        setHasUnsavedChanges(false);
-        addRecentProject(payload.path);
-        addAuditLog('Buka Project dari File', 'Project', payload.path || '', payload.path || '');
-        window.location.hash = '#/';
-      } catch {
-        toast.error('File project tidak valid.');
-      }
-    });
+    const cleanupProject = electronAPI?.onProjectOpenRequested?.(() => openPendingProjectRef.current());
+    // Layout baru tampil setelah login, jadi ambil juga file yang diklik sebelumnya.
+    openPendingProjectRef.current();
 
     const cleanupClose = electronAPI?.onCloseRequested?.(() => {
       const state = useStore.getState();
@@ -258,7 +347,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       cleanupProject?.();
       cleanupClose?.();
     };
-  }, [addAuditLog, setActiveProjectPath, setHasUnsavedChanges, setLastSavedAt]);
+  }, []);
   const yearOptions = useMemo(() => {
     const dataYears = doorscrieftTransaksis
       .map((row) => new Date(row.tanggal).getFullYear())
@@ -368,6 +457,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
       } catch {
         toast.error('File project tidak valid.');
       }
+    } else if (result.error) {
+      toast.error(result.error);
     }
   };
 
@@ -392,30 +483,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     });
     if (!lanjut) return;
 
-    const electronAPI = getElectronAPI();
-    await createAutoBackup('sebelum-project-baru');
-    await electronAPI?.newProject?.();
-
-    const tahun = new Date().getFullYear();
-    useStore.setState((state) => ({
-      pemasukans: [],
-      pengeluarans: [],
-      realisasis: [],
-      doorscrieftTransaksis: [],
-      batangTubuhAnggaranByYear: {},
-      batangTubuhProgramByYear: {},
-      lockedYears: [],
-      tahunAktif: tahun,
-      selectedBulan: new Date().getMonth() + 1,
-      namaJemaat: projectName,
-      appSubtitle: projectName,
-      user: state.user,
-      activeProjectPath: null,
-      lastSavedAt: null,
-      hasUnsavedChanges: false,
-    }));
-    addAuditLog('Project Baru', 'Project', projectName, projectName);
-    localStorage.removeItem('keuangan-gereja-autosave');
+    await mulaiProjectBaru(projectName, 'sebelum-project-baru');
     setShowNewProject(false);
     window.location.hash = '#/';
   };
@@ -645,46 +713,36 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className='flex-1 overflow-y-auto px-3 py-3'>
-          {navigation.map((item) => {
-            if ((item.href === '/pengaturan' || item.adminOnly) && !canSettings) return null;
-            if ('permission' in item && item.permission && !can(userRole, item.permission)) return null;
-            const isActive = location.pathname === item.href || location.pathname === `#${item.href}`;
-
-            // Sub Seksi nav item - simple link
-            if (item.name === 'Sub Seksi') {
-              return (
-                <Link
-                  key={item.name}
-                  to={item.href}
-                  onClick={() => setSidebarOpen(false)}
-                  className={cn(
-                    'my-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                    isActive
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  )}
-                >
-                  <item.icon size={20} />
-                  {item.name}
-                </Link>
-              );
-            }
-
+          {navigationGroups.map((group) => {
+            const items = group.items.filter((item) => (
+              (!item.adminOnly || canSettings) && (!item.permission || can(userRole, item.permission))
+            ));
+            if (items.length === 0) return null;
             return (
-              <Link
-                key={item.name}
-                to={item.href}
-                onClick={() => setSidebarOpen(false)}
-                className={cn(
-                  'my-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                )}
-              >
-                <item.icon size={20} />
-                {item.name}
-              </Link>
+              <div key={group.label} className='mb-2'>
+                <p className='px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500'>{group.label}</p>
+                {items.map((item) => {
+                  const isActive = (item.paths || [item.href]).includes(location.pathname);
+                  return (
+                    <Link
+                      key={item.href}
+                      to={item.href}
+                      title={item.hint}
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => setSidebarOpen(false)}
+                      className={cn(
+                        'my-0.5 flex items-center gap-3 rounded-lg px-3 py-1 text-sm font-medium transition-colors',
+                        isActive
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      )}
+                    >
+                      <item.icon size={18} />
+                      {item.name}
+                    </Link>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>

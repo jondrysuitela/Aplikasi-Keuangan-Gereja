@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@/stores';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,16 +15,22 @@ function isBelanjaRow(r: DoorscrieftRowInput) {
 
 export function PengeluaranPerbulanPage() {
   const { kodeAnggarans, doorscrieftTransaksis, tahunAktif } = useStore();
-  const [selectedBulan, setSelectedBulan] = useState(new Date().getMonth() + 1);
+  // Bulan pilihan ikut di alamat supaya tetap sama saat pindah pendapatan/pengeluaran.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const bulanDariAlamat = Math.min(12, Number(searchParams.get('bulan')) || 0);
+  const [selectedBulan, setSelectedBulan] = useState(bulanDariAlamat || new Date().getMonth() + 1);
   const [totalPulseKey, setTotalPulseKey] = useState(0);
   const [showFloatingTotal, setShowFloatingTotal] = useState(true);
   const [isBottomTotalVisible, setIsBottomTotalVisible] = useState(false);
   const [search, setSearch] = useState('');
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bottomTotalRef = useRef<HTMLDivElement | null>(null);
-  const hasUserSelectedMonthRef = useRef(false);
+  const hasUserSelectedMonthRef = useRef(bulanDariAlamat > 0);
+  const tahunSebelumnyaRef = useRef(tahunAktif);
 
   useEffect(() => {
+    if (tahunSebelumnyaRef.current === tahunAktif) return;
+    tahunSebelumnyaRef.current = tahunAktif;
     hasUserSelectedMonthRef.current = false;
   }, [tahunAktif]);
 
@@ -114,7 +121,7 @@ export function PengeluaranPerbulanPage() {
             <ArrowDownCircle className='h-4 w-4' />
             Laporan Pengeluaran
           </div>
-          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Pengeluaran Perbulan</h1>
+          <h1 className='mt-1 text-2xl font-bold text-slate-900 dark:text-white'>Pengeluaran per Bulan</h1>
           <p className='text-slate-500 dark:text-slate-400'>Rincian belanja berdasarkan kode anggaran Tahun {tahunAktif}</p>
         </div>
         <div className='flex items-center gap-2'>
@@ -126,6 +133,7 @@ export function PengeluaranPerbulanPage() {
             onChange={(e) => {
               hasUserSelectedMonthRef.current = true;
               setSelectedBulan(Number(e.target.value));
+              setSearchParams({ bulan: e.target.value }, { replace: true });
             }}
           >
             {MONTHS.map((m, i) => (
