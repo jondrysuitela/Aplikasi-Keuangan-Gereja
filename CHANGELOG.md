@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.8.2](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.1...v1.8.2) (2026-12-28)
+
+
+### Fitur
+
+* daftar lembar Doorscrieft tersimpan dan nomor lembar stabil ([1154884](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/11548841cf37faba3c903ae4897d4bd5105da924))
+* tambah toggle Pindah Lembar di Doorscrieft ([026889f](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/026889fad5827f82c3d2c5be6294985fe4b1ee9f))
+
+
+### Dokumentasi
+
+* tambah release notes v1.8.1 ([5b955fc](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/5b955fcfdf915f05b7b075b5304c9dbc8f601f60))
+* tambah release notes v1.8.2 ([0f67f73](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/0f67f73c5292411fd54734a2bc7027ec2bbe5cc3))
+
 ### [1.8.1](https://github.com/jondryxx/Aplikasi-Keuangan-Gereja-v1/compare/v1.8.0...v1.8.1) (2026-09-25)
 
 
