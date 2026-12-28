@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.8.5](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.4...v1.8.5) (2026-12-28)
+
+
+### Fitur
+
+* tombol tema gelap di bar atas dan tema aktif sejak aplikasi dibuka ([8aaca02](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/8aaca021d9bcedf01545d3130808a4c900da33a1))
+
+
+### Dokumentasi
+
+* tambah release notes v1.8.5 ([7031779](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/70317794f50ae4026182ffb8e701eb21091b2432))
+
 ### [1.8.4](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.3...v1.8.4) (2026-12-28)
 
 
