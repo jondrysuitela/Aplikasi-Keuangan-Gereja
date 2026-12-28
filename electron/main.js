@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const isDev = !app.isPackaged && process.env.NODE_ENV === 'development';
 
@@ -111,7 +112,10 @@ function inlineAppImages(html) {
   });
 }
 
-function buildPrintPreviewHtml(options = {}) {
+// Nonce CSP per jendela pratinjau (webContents.id -> nonce). Hanya skrip pratinjau yang diizinkan jalan.
+const previewNonces = new Map();
+
+function buildPrintPreviewHtml(options = {}, nonce = '') {
   const title = String(options.title || 'Preview Cetak');
   const reportHtml = inlineAppImages(String(options.html || '<p>Preview cetak belum tersedia.</p>'));
   const appStyles = String(options.styles || '').replace(/<\/style/gi, '<\\/style');
@@ -248,7 +252,7 @@ function buildPrintPreviewHtml(options = {}) {
       <div class="page-list" id="pageList"></div>
     </main>
   </div>
-  <script>
+  <script nonce="${nonce}">
     const init = ${initialJson};
     const MM_TO_PX = 96 / 25.4;
     const sizes = {
@@ -306,6 +310,70 @@ function buildPrintPreviewHtml(options = {}) {
       return zoom;
     }
 
+    // Tabel panjang: lebar kolom dikunci supaya tiap halaman cukup memuat barisnya sendiri.
+    // Tanpa ini tiap halaman menyalin seluruh laporan, dan laporan ribuan baris membuat jendela macet.
+    function kunciTabelPanjang() {
+      const daftar = [];
+      Array.from(source.querySelectorAll('table')).forEach((table) => {
+        table.querySelectorAll('colgroup[data-kunci]').forEach((node) => node.remove());
+        table.style.tableLayout = '';
+        const tbody = table.tBodies[0];
+        if (table.tBodies.length !== 1 || tbody.rows.length < 60 || table.querySelector('colgroup, caption, tbody [rowspan]')) return;
+        const acuan = Array.from(tbody.rows).reduce((a, b) => (b.cells.length > a.cells.length ? b : a));
+        if (Array.from(acuan.cells).some((cell) => cell.colSpan > 1)) return;
+        const lebar = Array.from(acuan.cells).map((cell) => cell.getBoundingClientRect().width);
+        const colgroup = document.createElement('colgroup');
+        colgroup.dataset.kunci = '1';
+        lebar.forEach((nilai) => {
+          const col = document.createElement('col');
+          col.style.width = nilai + 'px';
+          colgroup.appendChild(col);
+        });
+        table.prepend(colgroup);
+        table.style.tableLayout = 'fixed';
+        daftar.push(tbody);
+      });
+      return daftar;
+    }
+
+    function siapkanPotongan(daftarTbody) {
+      const atas = source.getBoundingClientRect().top;
+      const tabel = daftarTbody.map((tbody) => Array.from(tbody.rows).map((row) => {
+        const kotak = row.getBoundingClientRect();
+        return { row, atas: kotak.top - atas, bawah: kotak.bottom - atas };
+      }));
+      daftarTbody.forEach((tbody) => { tbody.dataset.potong = '1'; });
+      const isiAsli = daftarTbody.map((tbody) => Array.from(tbody.childNodes));
+      daftarTbody.forEach((tbody) => tbody.replaceChildren());
+      const kerangka = source.cloneNode(true);
+      daftarTbody.forEach((tbody, index) => tbody.replaceChildren(...isiAsli[index]));
+
+      const pengganjal = (tinggi) => {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 100;
+        cell.style.cssText = 'padding:0;border:0;line-height:0;height:' + tinggi + 'px';
+        row.appendChild(cell);
+        return row;
+      };
+      return (content, bagian) => {
+        content.append(...kerangka.cloneNode(true).childNodes);
+        content.querySelectorAll('tbody[data-potong]').forEach((tbody, index) => {
+          const baris = tabel[index];
+          const akhir = bagian.mulai + bagian.tinggi;
+          // Satu baris tetangga ikut dimuat supaya garis tepinya tetap sama.
+          let dari = baris.findIndex((item) => item.bawah > bagian.mulai);
+          if (dari < 0) dari = baris.length;
+          dari = Math.max(0, dari - 1);
+          let sampai = baris.findIndex((item) => item.atas >= akhir);
+          sampai = sampai < 0 ? baris.length : Math.min(baris.length, sampai + 1);
+          if (dari > 0) tbody.appendChild(pengganjal(baris[dari].atas - baris[0].atas));
+          for (let i = dari; i < sampai; i += 1) tbody.appendChild(baris[i].row.cloneNode(true));
+          if (sampai < baris.length) tbody.appendChild(pengganjal(baris[baris.length - 1].bawah - baris[Math.max(0, sampai - 1)].bawah));
+        });
+      };
+    }
+
     // Batas halaman digeser ke atas baris yang terpotong, supaya tidak ada baris atau tanda tangan yang terbelah.
     function hitungHalaman(tinggiHalaman) {
       const atas = source.getBoundingClientRect().top;
@@ -343,7 +411,9 @@ function buildPrintPreviewHtml(options = {}) {
       source.style.width = printableWidth + 'px';
       source.classList.toggle('compact', el('compact').checked);
       source.classList.toggle('hide-signatures', !el('signatures').checked);
+      const tabelPanjang = kunciTabelPanjang();
       const halaman = hitungHalaman(printableHeight);
+      const isiHalaman = siapkanPotongan(tabelPanjang);
       const pageCount = halaman.length;
       pageList.innerHTML = '';
       for (let index = 0; index < pageCount; index += 1) {
@@ -374,7 +444,7 @@ function buildPrintPreviewHtml(options = {}) {
         content.className = 'page-content';
         content.style.width = printableWidth + 'px';
         content.style.transform = 'translateY(-' + halaman[index].mulai + 'px)';
-        content.innerHTML = source.innerHTML;
+        isiHalaman(content, halaman[index]);
 
         viewport.appendChild(content);
         page.appendChild(viewport);
@@ -983,11 +1053,14 @@ function createWindow() {
   // Security: Content Security Policy for production
   if (!isDev) {
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      const previewNonce = previewNonces.get(details.webContentsId);
       callback({
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self'; frame-src 'none'; object-src 'none';"
+            previewNonce
+              ? `default-src 'none'; script-src 'nonce-${previewNonce}'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri file:; form-action 'none';`
+              : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self'; frame-src 'none'; object-src 'none';"
           ]
         }
       });
@@ -1116,8 +1189,9 @@ ipcMain.handle('app:getUpdateInfo', () => {
 });
 
 ipcMain.handle('print:openPreviewWindow', async (_event, options = {}) => {
+  let previewWindow = null;
   try {
-    const previewWindow = new BrowserWindow({
+    previewWindow = new BrowserWindow({
       width: 1280,
       height: 860,
       minWidth: 980,
@@ -1138,10 +1212,16 @@ ipcMain.handle('print:openPreviewWindow', async (_event, options = {}) => {
       previewWindow.focus();
     });
 
-    const html = buildPrintPreviewHtml(options);
+    const nonce = crypto.randomBytes(16).toString('base64');
+    const previewId = previewWindow.webContents.id;
+    previewNonces.set(previewId, nonce);
+    previewWindow.once('closed', () => previewNonces.delete(previewId));
+
+    const html = buildPrintPreviewHtml(options, nonce);
     await previewWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     return { success: true };
   } catch (e) {
+    if (previewWindow && !previewWindow.isDestroyed()) previewWindow.destroy();
     writeLog('print:openPreviewWindow failed: ' + (e.stack || e.message || String(e)));
     return { success: false, error: e.message || String(e) };
   }

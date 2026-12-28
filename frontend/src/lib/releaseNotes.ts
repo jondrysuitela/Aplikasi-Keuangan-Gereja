@@ -20,6 +20,7 @@ export const releaseNotes: ReleaseNote[] = [
       'Kartu, grafik, dan transaksi terbaru di Dashboard bisa diklik untuk membuka rinciannya. Kartu juga menampilkan perbandingan dengan bulan sebelumnya.',
       'Buku Kas lebih padat, judul kolom tetap terlihat saat digulir, dan kolom dirapatkan di layar kecil.',
       'Pintasan di Buku Kas: Ctrl+T tambah data, Ctrl+F cari, Ctrl+Page Up/Page Down pindah lembar.',
+      'Jendela Preview Cetak laporan yang sebelumnya kosong di aplikasi terpasang sekarang tampil dan bisa dicetak.',
       'Cetak Buku Kas ukuran F4 sekarang benar 210 x 330 mm, tegak maupun mendatar.',
       'Logo gereja muncul di cetakan laporan, kolom tidak terpotong, dan baris tidak terbelah di batas halaman.',
       'Cetakan Ringkasan Saldo menampilkan pendapatan dan pengeluaran dalam baris yang sejajar.',
