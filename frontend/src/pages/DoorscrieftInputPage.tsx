@@ -15,6 +15,7 @@ import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/
 import { can } from '@/lib/permissions';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { getElectronAPI } from '@/lib/electron';
+import { buatRiwayatUraian, cariSaranUraian, tandaiCocok, tebakKode, type SaranUraian } from '@/lib/saranUraian';
 import { printWithPageSetup } from '@/lib/print';
 import { YearLockedBanner } from '@/components/YearLockedBanner';
 import { AppStateMessage } from '@/components/AppStateMessage';
@@ -66,33 +67,6 @@ function useDebouncedValue<T>(value: T, delayMs: number) {
   return debounced;
 }
 
-const URAIAN_STOP_WORDS = new Set([
-  'dan',
-  'atau',
-  'yang',
-  'untuk',
-  'dari',
-  'dengan',
-  'pada',
-  'kepada',
-  'oleh',
-  'atas',
-  'dalam',
-  'bulan',
-  'tanggal',
-  'tgl',
-  'rp',
-]);
-
-function tokenizeUraian(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9.\s-]/g, ' ')
-    .split(/\s+/)
-    .map((word) => word.trim())
-    .filter((word) => word.length >= 3 && !URAIAN_STOP_WORDS.has(word));
-}
-
 type DoorscrieftPreviewRow = Partial<DoorscrieftRowInput> & { tanggal?: string; lembarId?: string; bulan?: number };
 
 type DoorscrieftImportPreview = {
@@ -113,13 +87,24 @@ type DoorscrieftImportPreview = {
   rows: DoorscrieftPreviewRow[];
 };
 
-type UraianHistorySuggestion = {
-  uraian: string;
-  kodeAnggaran: string;
-  mataAnggaran: string;
-  count: number;
-  lastTanggal: Date;
-};
+// Mouse hanya memberi warna; pilihan untuk Enter cuma lewat tombol panah.
+function kelasSaran(aktif: boolean) {
+  return `flex w-full rounded-md border transition-colors ${
+    aktif
+      ? 'border-blue-500 bg-blue-50 dark:border-blue-500 dark:bg-blue-900/30'
+      : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:border-blue-700 dark:hover:bg-slate-700'
+  }`;
+}
+
+function TeksCocok({ teks, ketikan }: { teks: string; ketikan: string }) {
+  return (
+    <>
+      {tandaiCocok(teks, ketikan).map((bagian, idx) =>
+        bagian.cocok ? <strong key={idx} className='font-bold text-blue-700 dark:text-blue-300'>{bagian.teks}</strong> : bagian.teks
+      )}
+    </>
+  );
+}
 
 const initialForm = {
   tanggal: toDateInputValue(new Date()),
@@ -231,8 +216,11 @@ export function DoorscrieftInputPage() {
   const debouncedSearch = useDebouncedValue(search, 150);
   const [kodeSearch, setKodeSearch] = useState('');
   const debouncedKodeSearch = useDebouncedValue(kodeSearch, 150);
-  const [hiddenSuggestionForUraian, setHiddenSuggestionForUraian] = useState('');
-  const [uraianHistoryHighlightIdx, setUraianHistoryHighlightIdx] = useState(0);
+  // 'ketik': sedang mengetik uraian; 'kode': selesai mengetik, tinggal kodenya; 'tutup': tanpa saran.
+  const [faseSaran, setFaseSaran] = useState<'ketik' | 'kode' | 'tutup'>('ketik');
+  // Kode yang diisi dari tebakan, bukan dipilih pengguna.
+  const [kodeOtomatis, setKodeOtomatis] = useState('');
+  const [saranHighlightIdx, setSaranHighlightIdx] = useState<number | null>(null);
 
   const kodeAnggaranMap = useMemo(() => {
     return new Map(kodeAnggarans.map((item) => [item.kodeAnggaran, item]));
@@ -259,6 +247,7 @@ export function DoorscrieftInputPage() {
   });
   const noInputRef = useRef<HTMLInputElement>(null);
   const uraianInputRef = useRef<HTMLInputElement>(null);
+  const kodeInputRef = useRef<HTMLInputElement>(null);
   const penerimaanInputRef = useRef<HTMLInputElement>(null);
   const pengeluaranInputRef = useRef<HTMLInputElement>(null);
   const [modalOffset, setModalOffset] = useState({ x: 0, y: 0 });
@@ -489,6 +478,8 @@ export function DoorscrieftInputPage() {
   const dropdownScrollRef = useRef<HTMLDivElement>(null);
 
   const applyKodeAnggaran = (item: KodeAnggaranItem) => {
+    setKodeOtomatis('');
+    setFaseSaran('tutup');
     setForm((prev) => ({ ...prev, kodeAnggaran: item.kodeAnggaran, mataAnggaran: item.mataAnggaran }));
     setKodeSearch(item.kodeAnggaran);
     setKodeDropdownOpen(false);
@@ -496,6 +487,8 @@ export function DoorscrieftInputPage() {
   };
 
   const handleKodeAnggaranInputChange = (value: string) => {
+    setKodeOtomatis('');
+    setFaseSaran('tutup');
     const kode = value.trim();
     const master = kodeAnggaranMap.get(kode);
     setForm((prev) => ({
@@ -508,61 +501,34 @@ export function DoorscrieftInputPage() {
     setKodeHighlightIdx(0);
   };
 
-  const uraianHistorySuggestions = useMemo<UraianHistorySuggestion[]>(() => {
-    const query = form.uraian.trim().toLowerCase();
-    if (query.length < 2) return [];
-
-    const tokens = tokenizeUraian(form.uraian);
-    const history = new Map<string, UraianHistorySuggestion & { score: number }>();
-
-    doorscrieftTransaksis.forEach((row) => {
-      const kode = String(row.kodeAnggaran || '').trim();
-      const uraian = String(row.uraian || '').trim();
-      if (!kode || !uraian) return;
-
-      const normalizedUraian = uraian.toLowerCase();
-      const master = kodeAnggaranMap.get(kode);
-      const mataAnggaran = master?.mataAnggaran || String(row.mataAnggaran || '').trim();
-      if (!mataAnggaran) return;
-
-      let score = 0;
-      if (normalizedUraian === query) score += 60;
-      else if (normalizedUraian.startsWith(query)) score += 40;
-      else if (normalizedUraian.includes(query)) score += 24;
-
-      tokens.forEach((token) => {
-        if (normalizedUraian.includes(token)) score += 4;
-      });
-
-      if (score <= 0) return;
-
-      const tanggal = new Date(row.tanggal);
-      const lastTanggal = Number.isNaN(tanggal.getTime()) ? new Date(0) : tanggal;
-      const key = `${normalizedUraian}|||${kode}`;
-      const current = history.get(key);
-      if (!current) {
-        history.set(key, {
-          uraian,
-          kodeAnggaran: kode,
-          mataAnggaran,
-          count: 1,
-          lastTanggal,
-          score,
-        });
-        return;
-      }
-      current.count += 1;
-      current.score += score;
-      if (lastTanggal.getTime() > current.lastTanggal.getTime()) current.lastTanggal = lastTanggal;
-    });
-
-    return Array.from(history.values())
-      .sort((a, b) => b.score - a.score || b.count - a.count || b.lastTanggal.getTime() - a.lastTanggal.getTime())
-      .slice(0, 6)
-      .map(({ score: _score, ...item }) => item);
-  }, [doorscrieftTransaksis, form.uraian, kodeAnggaranMap]);
-
-  const showUraianHistorySuggestions = uraianHistorySuggestions.length > 0 && hiddenSuggestionForUraian !== form.uraian;
+  const kodeAktifMap = useMemo(
+    () => new Map(kodeAnggaranInputItems.map((item) => [item.kodeAnggaran, item])),
+    [kodeAnggaranInputItems]
+  );
+  // Riwayat hanya disusun saat form terbuka; baris yang sedang diedit tidak menyarankan dirinya sendiri.
+  const riwayatUraian = useMemo(
+    () => (isOpen ? buatRiwayatUraian(doorscrieftTransaksis, kodeAktifMap, editingId) : []),
+    [isOpen, doorscrieftTransaksis, kodeAktifMap, editingId]
+  );
+  // Uraian lama hanya ditawarkan selama semua kata yang diketik ada di situ. Begitu ketikan
+  // berbeda dari riwayat, yang ditawarkan tinggal kode dan mata anggarannya.
+  const saranUraian = useMemo(
+    () => (faseSaran === 'ketik' ? cariSaranUraian(riwayatUraian, form.uraian, form.tanggal).filter((item) => item.kuat) : []),
+    [faseSaran, riwayatUraian, form.uraian, form.tanggal]
+  );
+  const tebakanKode = useMemo(
+    () => (isOpen && faseSaran !== 'tutup' ? tebakKode(riwayatUraian, kodeAktifMap.values(), form.uraian) : []),
+    [isOpen, faseSaran, riwayatUraian, kodeAktifMap, form.uraian]
+  );
+  const kodeYakin = tebakanKode[0]?.yakin ? tebakanKode[0] : null;
+  // Setelah kode terisi, panel hanya berguna kalau ada pilihan kode lain.
+  const tanpaPilihanLain = faseSaran === 'kode' && tebakanKode.every((item) => item.kodeAnggaran === form.kodeAnggaran);
+  const saranKode = saranUraian.length > 0 || tanpaPilihanLain ? [] : tebakanKode;
+  const jumlahSaran = saranUraian.length + saranKode.length;
+  const showSaran = jumlahSaran > 0;
+  // Uraian hanya diganti kalau pengguna sendiri yang memilih saran. Saat kodenya masih kosong
+  // setelah selesai mengetik, tebakan kode teratas siap dipakai dengan Enter.
+  const saranTerpilih = saranHighlightIdx ?? (faseSaran === 'kode' && !form.kodeAnggaran ? 0 : -1);
 
   const focusNominalForKode = (kode: string) => {
     window.requestAnimationFrame(() => {
@@ -581,28 +547,56 @@ export function DoorscrieftInputPage() {
     });
   };
 
-  const applyUraianHistorySuggestion = (item: UraianHistorySuggestion) => {
-    setForm((prev) => ({
-      ...prev,
-      uraian: item.uraian,
-      kodeAnggaran: item.kodeAnggaran,
-      mataAnggaran: item.mataAnggaran,
-      penerimaan: item.kodeAnggaran.startsWith('II.') ? '' : prev.penerimaan,
-      pengeluaran: item.kodeAnggaran.startsWith('I.') ? '' : prev.pengeluaran,
-    }));
+  const isiKodeSaran = (item: { kodeAnggaran: string; mataAnggaran: string }, isi: { uraian?: string; nominal?: number } = {}) => {
+    const isPendapatan = item.kodeAnggaran.startsWith('I.');
+    const isPengeluaran = item.kodeAnggaran.startsWith('II.');
+    setForm((prev) => {
+      // Nominal yang sudah diketik ikut pindah ke kolom yang aktif, tidak hilang.
+      const nominal = isi.nominal ? String(isi.nominal) : prev.penerimaan || prev.pengeluaran;
+      return {
+        ...prev,
+        uraian: isi.uraian ?? prev.uraian,
+        kodeAnggaran: item.kodeAnggaran,
+        mataAnggaran: item.mataAnggaran,
+        penerimaan: isPengeluaran ? '' : isPendapatan ? nominal : prev.penerimaan,
+        pengeluaran: isPendapatan ? '' : isPengeluaran ? nominal : prev.pengeluaran,
+      };
+    });
     setKodeSearch(item.kodeAnggaran);
     setKodeDropdownOpen(false);
     setKodeHighlightIdx(-1);
-    setHiddenSuggestionForUraian(item.uraian);
+    setSaranHighlightIdx(null);
+  };
+
+  const pakaiSaranUraian = (item: SaranUraian, nominal?: number) => {
+    isiKodeSaran(item, { uraian: item.uraian, nominal });
+    setKodeOtomatis('');
+    setFaseSaran('tutup');
     focusNominalForKode(item.kodeAnggaran);
   };
 
-  const handleUraianHistorySelect = () => {
-    if (!showUraianHistorySuggestions) return false;
-    const selected = uraianHistorySuggestions[Math.max(0, Math.min(uraianHistoryHighlightIdx, uraianHistorySuggestions.length - 1))];
-    if (!selected) return false;
-    applyUraianHistorySuggestion(selected);
-    return true;
+  const pakaiSaranKode = (item: { kodeAnggaran: string; mataAnggaran: string }) => {
+    isiKodeSaran(item);
+    setKodeOtomatis('');
+    setFaseSaran('tutup');
+    focusNominalForKode(item.kodeAnggaran);
+  };
+
+  const pakaiSaranKe = (idx: number) => {
+    if (saranUraian[idx]) pakaiSaranUraian(saranUraian[idx]);
+    else if (saranKode[idx - saranUraian.length]) pakaiSaranKode(saranKode[idx - saranUraian.length]);
+  };
+
+  // Uraian selesai diketik sendiri: teksnya tetap, hanya kode dan mata anggaran yang diisi.
+  // Kode yang sudah dipilih pengguna tidak ditimpa.
+  const selesaiKetikUraian = () => {
+    setSaranHighlightIdx(null);
+    setFaseSaran('kode');
+    if (form.kodeAnggaran.trim()) return form.kodeAnggaran;
+    if (!kodeYakin) return '';
+    isiKodeSaran(kodeYakin);
+    setKodeOtomatis(kodeYakin.kodeAnggaran);
+    return kodeYakin.kodeAnggaran;
   };
 
   const handleKodeArrowDown = () => {
@@ -815,6 +809,9 @@ export function DoorscrieftInputPage() {
     }
     insertBeforeRef.current = null;
     setEditingId(item.id);
+    setFaseSaran('tutup');
+    setKodeOtomatis('');
+    setSaranHighlightIdx(null);
     inputLembarIdRef.current = item.lembarId || null;
     pendingNewLembarIdRef.current = null;
     setForm({
@@ -2222,78 +2219,119 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
               ref={uraianInputRef}
               value={form.uraian}
               onChange={(e) => {
-                setHiddenSuggestionForUraian('');
-                setForm({ ...form, uraian: e.target.value });
-                setUraianHistoryHighlightIdx(0);
+                const uraian = e.target.value;
+                // Kode hasil tebakan ikut batal kalau uraiannya diubah lagi.
+                const batalTebakan = Boolean(kodeOtomatis) && form.kodeAnggaran === kodeOtomatis;
+                setForm({ ...form, uraian, ...(batalTebakan ? { kodeAnggaran: '', mataAnggaran: '' } : {}) });
+                if (batalTebakan) setKodeSearch('');
+                setKodeOtomatis('');
+                setFaseSaran('ketik');
+                setSaranHighlightIdx(null);
               }}
               onKeyDown={(e) => {
-                if (showUraianHistorySuggestions && e.key === 'ArrowDown') {
+                if (showSaran && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                   e.preventDefault();
-                  setUraianHistoryHighlightIdx((prev) => Math.min(prev + 1, uraianHistorySuggestions.length - 1));
+                  const tujuan = saranTerpilih + (e.key === 'ArrowDown' ? 1 : -1);
+                  setSaranHighlightIdx(tujuan < 0 ? null : Math.min(tujuan, jumlahSaran - 1));
                   return;
                 }
-                if (showUraianHistorySuggestions && e.key === 'ArrowUp') {
+                if (e.key === 'Enter' && faseSaran !== 'tutup' && form.uraian.trim()) {
                   e.preventDefault();
-                  setUraianHistoryHighlightIdx((prev) => Math.max(prev - 1, 0));
+                  if (saranTerpilih >= 0) {
+                    pakaiSaranKe(saranTerpilih);
+                    return;
+                  }
+                  const kode = selesaiKetikUraian();
+                  if (kode) focusNominalForKode(kode);
+                  else if (tebakanKode.length === 0) kodeInputRef.current?.focus();
                   return;
                 }
-                if (showUraianHistorySuggestions && e.key === 'Enter') {
-                  e.preventDefault();
-                  handleUraianHistorySelect();
-                  return;
-                }
-                if (e.key === 'Tab') {
-                  setHiddenSuggestionForUraian(form.uraian);
-                  return;
-                }
-                if (e.key === 'Escape') {
-                  setHiddenSuggestionForUraian(form.uraian);
-                }
+                if (e.key === 'Escape') setFaseSaran('tutup');
               }}
-              placeholder='Masukkan uraian'
+              onBlur={(e) => {
+                // Pindah jendela atau menekan tombol (misalnya Tambah) bukan tanda selesai mengetik.
+                if (faseSaran !== 'ketik' || !form.uraian.trim() || document.activeElement === e.target) return;
+                if (e.relatedTarget instanceof HTMLButtonElement) return;
+                selesaiKetikUraian();
+              }}
+              placeholder='Ketik uraian, kode terisi otomatis'
+              autoComplete='off'
               required
             />
 
-            {showUraianHistorySuggestions && (
-              <div className='rounded-lg border border-blue-200 bg-white p-3 shadow-sm dark:border-blue-900 dark:bg-slate-800'>
+            {showSaran && (
+              // Fokus tetap di kolom uraian saat saran diklik.
+              <div
+                onMouseDown={(e) => e.preventDefault()}
+                className='rounded-lg border border-blue-200 bg-white p-3 shadow-sm dark:border-blue-900 dark:bg-slate-800'
+              >
                 <div className='mb-2 flex items-center justify-between gap-3'>
                   <p className='text-xs font-semibold text-blue-700 dark:text-blue-300'>
-                    Riwayat uraian
+                    {saranUraian.length > 0 ? 'Pakai uraian yang pernah dipakai?' : 'Kode untuk uraian ini'}
                   </p>
-                  <span className='text-[11px] text-slate-400'>
-                    Enter untuk pakai
+                  <span className='text-right text-[11px] text-slate-500 dark:text-slate-400'>
+                    {saranTerpilih >= 0 ? '↑↓ pilih, Enter pakai' : '↓ untuk memilih'}
                   </span>
                 </div>
                 <div className='space-y-1.5'>
-                  {uraianHistorySuggestions.map((item, idx) => (
-                    <button
-                      key={`${item.uraian}-${item.kodeAnggaran}`}
-                      type='button'
-                      onClick={() => applyUraianHistorySuggestion(item)}
-                      onMouseEnter={() => setUraianHistoryHighlightIdx(idx)}
-                      className={`w-full rounded-md border px-3 py-2 text-left transition-colors ${
-                        idx === uraianHistoryHighlightIdx
-                          ? 'border-blue-500 bg-blue-50 dark:border-blue-500 dark:bg-blue-900/30'
-                          : 'border-slate-200 hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:hover:border-blue-700 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      <div className='flex items-start justify-between gap-3'>
-                        <div className='min-w-0'>
-                          <div className='truncate text-sm font-semibold text-slate-900 dark:text-white'>
-                            {item.uraian}
-                          </div>
-                          <div className='mt-0.5 flex min-w-0 flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300'>
-                            <span className='font-mono font-semibold'>{item.kodeAnggaran}</span>
-                            <span className='truncate'>{item.mataAnggaran}</span>
-                          </div>
+                  {saranUraian.map((item, idx) => (
+                    <div key={`${item.uraian}-${item.kodeAnggaran}`} className={kelasSaran(idx === saranTerpilih)}>
+                      <button type='button' tabIndex={-1} onClick={() => pakaiSaranUraian(item)} className='min-w-0 flex-1 px-3 py-2 text-left'>
+                        <div className='break-words text-sm text-slate-900 dark:text-white'>
+                          <TeksCocok teks={item.uraian} ketikan={form.uraian} />
                         </div>
-                        <span className='shrink-0 rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-700 dark:text-slate-300'>
-                          {item.count}x
-                        </span>
-                      </div>
-                    </button>
+                        <div className='mt-0.5 flex min-w-0 items-center gap-2 text-xs text-slate-600 dark:text-slate-300'>
+                          <span className='shrink-0 font-mono font-semibold'>{item.kodeAnggaran}</span>
+                          <span className='truncate'>{item.mataAnggaran}</span>
+                        </div>
+                        <div className='mt-0.5 text-[11px] text-slate-500 dark:text-slate-400'>
+                          Dipakai {item.jumlah}x, terakhir {formatIndonesianDate(item.terakhir)}
+                          {item.disesuaikan ? ' · tanggal disesuaikan' : ''}
+                        </div>
+                      </button>
+                      {item.nominalTerakhir > 0 && (
+                        <button
+                          type='button'
+                          tabIndex={-1}
+                          onClick={() => pakaiSaranUraian(item, item.nominalTerakhir)}
+                          title='Pakai uraian ini sekaligus nominal terakhirnya'
+                          className='mr-2 shrink-0 self-center rounded border border-slate-200 px-2 py-1 text-right text-[11px] text-slate-600 hover:border-blue-400 hover:text-blue-700 dark:border-slate-600 dark:text-slate-300 dark:hover:text-blue-300'
+                        >
+                          <span className='block'>+ nominal</span>
+                          <span className='block font-semibold'>{formatCurrency(item.nominalTerakhir)}</span>
+                        </button>
+                      )}
+                    </div>
                   ))}
+                  {saranKode.map((item, urutan) => {
+                    const idx = saranUraian.length + urutan;
+                    return (
+                      <button
+                        key={item.kodeAnggaran}
+                        type='button'
+                        tabIndex={-1}
+                        onClick={() => pakaiSaranKode(item)}
+                        className={`${kelasSaran(idx === saranTerpilih)} items-baseline gap-2 px-3 py-2 text-left text-xs`}
+                      >
+                        <span className='shrink-0 font-mono font-semibold text-slate-700 dark:text-slate-200'>{item.kodeAnggaran}</span>
+                        <span className='min-w-0 flex-1 text-slate-600 dark:text-slate-300'>{item.mataAnggaran}</span>
+                        {item.kodeAnggaran === form.kodeAnggaran && (
+                          <span className='shrink-0 font-semibold text-blue-700 dark:text-blue-300'>Terpakai</span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
+                {faseSaran === 'ketik' && saranTerpilih < 0 && (
+                  <p className='mt-2 text-xs text-slate-600 dark:text-slate-300'>
+                    <span className='font-semibold'>Enter: tetap pakai ketikan Anda</span>
+                    {form.kodeAnggaran
+                      ? ', kode tidak berubah'
+                      : kodeYakin
+                        ? `, kode terisi ${kodeYakin.kodeAnggaran} ${kodeYakin.mataAnggaran}`
+                        : ', lalu pilih kodenya'}
+                  </p>
+                )}
               </div>
             )}
 
@@ -2301,6 +2339,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
               <div className='relative'>
                 <Input
                   label='Kode Anggaran'
+                  ref={kodeInputRef}
                   value={form.kodeAnggaran}
                   placeholder='Ketik kode anggaran...'
                   onChange={(e) => {
@@ -2361,6 +2400,9 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                 <div className='h-10 flex items-center rounded-md border border-gray-300 bg-slate-50 px-3 text-sm text-slate-600 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-300'>
                   {form.mataAnggaran || '-'}
                 </div>
+                {kodeOtomatis && form.kodeAnggaran === kodeOtomatis && (
+                  <p className='text-xs text-slate-500 dark:text-slate-400'>Kode terisi otomatis dari uraian. Ganti jika kurang tepat.</p>
+                )}
               </div>
             </div>
 

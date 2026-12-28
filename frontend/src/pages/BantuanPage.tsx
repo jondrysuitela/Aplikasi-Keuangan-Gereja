@@ -99,8 +99,9 @@ const helpTopics: HelpTopic[] = [
     summary: 'Riwayat uraian membantu mempercepat input berdasarkan kode anggaran sebelumnya.',
     steps: [
       'Pilih tanggal dan isi uraian transaksi.',
-      'Gunakan saran riwayat jika uraian pernah dipakai sebelumnya.',
-      'Kode anggaran dan mata anggaran akan mengikuti riwayat yang dipilih.',
+      'Ketik sebagian uraian, misalnya "gaji peg". Saran tetap muncul walau salah ketik atau urutan katanya terbalik.',
+      'Nama bulan pada saran mengikuti tanggal di form. Klik "+ nominal" untuk ikut mengisi nominal terakhir.',
+      'Pilih saran kalau mau memakai uraian itu. Kalau diketik sendiri lalu Enter, uraian tetap dan hanya kode serta mata anggaran yang diisi otomatis.',
       'Masukkan nominal penerimaan atau pengeluaran sesuai posisi transaksi.',
       'Cek kembali baris bertanda masalah sebelum menyimpan atau export.',
     ],
