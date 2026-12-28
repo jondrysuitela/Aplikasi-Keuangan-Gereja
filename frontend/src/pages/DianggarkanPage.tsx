@@ -1,15 +1,17 @@
-import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Download, Pencil, Plus, Search, Target, Trash2, WalletCards, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Download, Pencil, Plus, Search, Trash2, WalletCards, X } from 'lucide-react';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
 import { generateId, formatCurrency } from '@/lib/utils';
 import { can } from '@/lib/permissions';
-import { hitungDariKeterangan, hitungKolomJumlah, rapikanNominalKeterangan } from '@/lib/budgetFormula';
+import { hitungDariKeterangan, hitungKolomJumlah, posisiKursorRapi, rapikanNominalKeterangan, tampilkanJumlah } from '@/lib/budgetFormula';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { BarisRincianProgram, TombolRincianProgram } from '@/components/RincianProgram';
 import { AppStateMessage } from '@/components/AppStateMessage';
 import { YearLockedBanner } from '@/components/YearLockedBanner';
 import { toast } from 'sonner';
@@ -35,16 +37,18 @@ function sumPrograms(programs: BatangTubuhProgram[] = []) {
   );
 }
 
-function shouldKeepJumlahFormulaDraft(value: string) {
-  const raw = String(value || '').trim();
-  const numbers = raw.match(/(?:Rp\.?\s*)?\d[\d.]*/gi) || [];
-  const textWithoutCurrency = raw.replace(/Rp\.?/gi, '');
-  return numbers.length > 1 || /[a-zA-Z*]/.test(textWithoutCurrency);
-}
-
-function resizeTextarea(element: HTMLTextAreaElement) {
-  element.style.height = 'auto';
-  element.style.height = `${Math.max(40, element.scrollHeight)}px`;
+/** Rapikan isi kolom langsung di layar tanpa membuat kursor loncat ke ujung. */
+function rapikanSaatMengetik(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>, rapikan: (teks: string) => string) {
+  const kolom = event.currentTarget;
+  const mentah = kolom.value;
+  const rapi = rapikan(mentah);
+  if (rapi !== mentah) {
+    const menghapusMundur = (event.nativeEvent as InputEvent).inputType === 'deleteContentBackward';
+    const posisi = posisiKursorRapi(mentah, kolom.selectionStart ?? mentah.length, rapi, menghapusMundur);
+    kolom.value = rapi;
+    kolom.setSelectionRange(posisi, posisi);
+  }
+  return rapi;
 }
 
 export function DianggarkanPage() {
@@ -63,6 +67,7 @@ export function DianggarkanPage() {
     namaJemaat,
   } = useStore();
   const canInput = can(user?.role, 'input');
+  const confirm = useConfirm();
   const isYearLocked = lockedYears.includes(tahunAktif);
   const [jenis, setJenis] = useState<'pendapatan' | 'pengeluaran'>('pendapatan');
   const [search, setSearch] = useState('');
@@ -71,6 +76,8 @@ export function DianggarkanPage() {
   const [programDialogRow, setProgramDialogRow] = useState<BatangTubuhDetailRow | null>(null);
   const [programDraft, setProgramDraft] = useState<BatangTubuhProgram[]>([]);
   const [jumlahDraftByRincian, setJumlahDraftByRincian] = useState<Record<string, string>>({});
+  const draftAwalRef = useRef('');
+  const sedangKonfirmasiRef = useRef(false);
 
   useEffect(() => {
     const electronAPI = getElectronAPI();
@@ -143,7 +150,8 @@ export function DianggarkanPage() {
           }]
         : [{ id: generateId(), namaProgram: '', rincian: [{ id: generateId(), keterangan: '', jumlah: 0 }] }];
     setProgramDialogRow(row);
-    setProgramDraft(JSON.parse(JSON.stringify(initialPrograms)));
+    draftAwalRef.current = JSON.stringify(initialPrograms);
+    setProgramDraft(JSON.parse(draftAwalRef.current));
   };
 
   const closeProgramDialog = () => {
@@ -151,6 +159,43 @@ export function DianggarkanPage() {
     setProgramDraft([]);
     setJumlahDraftByRincian({});
   };
+
+  const tanya = async (options: Parameters<typeof confirm>[0]) => {
+    if (sedangKonfirmasiRef.current) return false;
+    sedangKonfirmasiRef.current = true;
+    try {
+      return await confirm(options);
+    } finally {
+      sedangKonfirmasiRef.current = false;
+    }
+  };
+
+  const mintaTutupDialog = async () => {
+    if (sedangKonfirmasiRef.current) return;
+    if (JSON.stringify(programDraft) !== draftAwalRef.current) {
+      const buang = await tanya({
+        title: 'Buang perubahan anggaran?',
+        description: 'Isian yang belum disimpan akan hilang.',
+        confirmText: 'Buang Perubahan',
+        cancelText: 'Lanjut Mengisi',
+        tone: 'warning',
+      });
+      if (!buang) return;
+    }
+    closeProgramDialog();
+  };
+
+  const mintaTutupRef = useRef(mintaTutupDialog);
+  useEffect(() => { mintaTutupRef.current = mintaTutupDialog; });
+
+  useEffect(() => {
+    if (!programDialogRow) return undefined;
+    const tutupDenganEsc = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') void mintaTutupRef.current();
+    };
+    window.addEventListener('keydown', tutupDenganEsc);
+    return () => window.removeEventListener('keydown', tutupDenganEsc);
+  }, [programDialogRow]);
 
   const addProgram = () => {
     const programId = generateId();
@@ -162,7 +207,19 @@ export function DianggarkanPage() {
     setProgramDraft((prev) => prev.map((program) => program.id === programId ? { ...program, namaProgram } : program));
   };
 
-  const removeProgram = (programId: string) => {
+  const removeProgram = async (programId: string) => {
+    const program = programDraft.find((item) => item.id === programId);
+    const adaIsi = Boolean(program) && (program!.namaProgram.trim() !== ''
+      || (program!.rincian || []).some((rincian) => rincian.keterangan.trim() !== '' || Number(rincian.jumlah || 0) > 0));
+    if (adaIsi) {
+      const lanjut = await tanya({
+        title: 'Hapus program ini?',
+        description: `${program!.namaProgram.trim() || 'Program tanpa nama'} (${formatCurrency(sumPrograms([program!]))}) beserta rinciannya akan dihapus. Perubahan baru berlaku setelah Simpan Anggaran.`,
+        confirmText: 'Hapus Program',
+        tone: 'danger',
+      });
+      if (!lanjut) return;
+    }
     setProgramDraft((prev) => prev.filter((program) => program.id !== programId));
   };
 
@@ -195,8 +252,7 @@ export function DianggarkanPage() {
     )));
   };
 
-  const updateKeteranganRincian = (programId: string, rincianId: string, value: string) => {
-    const keterangan = rapikanNominalKeterangan(value);
+  const updateKeteranganRincian = (programId: string, rincianId: string, keterangan: string) => {
     const amount = hitungDariKeterangan(keterangan);
     if (amount === null) {
       updateRincian(programId, rincianId, { keterangan });
@@ -221,10 +277,7 @@ export function DianggarkanPage() {
 
   const updateJumlahRincian = (programId: string, rincianId: string, value: string) => {
     const amount = hitungKolomJumlah(value);
-    setJumlahDraftByRincian((prev) => ({
-      ...prev,
-      [rincianId]: shouldKeepJumlahFormulaDraft(value) ? value : amount > 0 ? formatCurrency(amount) : '',
-    }));
+    setJumlahDraftByRincian((prev) => ({ ...prev, [rincianId]: value }));
     updateRincian(programId, rincianId, { jumlah: amount });
   };
 
@@ -264,6 +317,8 @@ export function DianggarkanPage() {
       toast.success('Data dianggarkan berhasil disimpan.', {
         description: `${programDialogRow.kode} - ${formatCurrency(totalProgramDraft)}`,
       });
+      // Langsung perlihatkan hasil yang baru disimpan.
+      setExpandedProgramKode(programDialogRow.kode);
       closeProgramDialog();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Gagal menyimpan data dianggarkan.');
@@ -302,30 +357,17 @@ export function DianggarkanPage() {
   };
 
   const renderProgramBudgetDialog = () => (
-    <Dialog open={Boolean(programDialogRow)} onOpenChange={(open) => { if (!open) closeProgramDialog(); }} contentClassName="w-max min-w-[550px] max-w-5xl" draggable placement="top">
-      <DialogHeader draggable>
+    <Dialog open={Boolean(programDialogRow)} onOpenChange={(open) => { if (!open) void mintaTutupDialog(); }} contentClassName="w-[min(56rem,calc(100vw-2rem))]" draggable placement="top">
+      <div data-dialog-drag-handle="true" className="sticky top-0 z-10 -mx-6 -mt-6 mb-4 cursor-move select-none border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-700 dark:bg-slate-800">
         <DialogTitle>Susun Anggaran</DialogTitle>
-      </DialogHeader>
+      </div>
       <DialogContent>
         {programDialogRow && (
           <div className="space-y-4" onKeyDown={handleProgramDialogKeyDown}>
             <div className="rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900">
               <p className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">{programDialogRow.kode}</p>
               <p className="mt-1 font-semibold text-slate-900 dark:text-white">{programDialogRow.nama}</p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Total Dianggarkan</p>
-                  <p className="text-base font-bold text-blue-700 dark:text-blue-300">{formatCurrency(totalProgramDraft)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Jumlah Program</p>
-                  <p className="text-base font-bold text-slate-900 dark:text-white">{programDraft.length}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Tahun</p>
-                  <p className="text-base font-bold text-slate-900 dark:text-white">{tahunAktif}</p>
-                </div>
-              </div>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{`Tahun ${tahunAktif} · ${programDraft.length} program`}</p>
             </div>
 
             <div className="space-y-3">
@@ -342,10 +384,10 @@ export function DianggarkanPage() {
                           value={program.namaProgram}
                           onChange={(e) => updateProgramName(program.id, e.target.value)}
                           placeholder="Nama program"
-                          className="flex min-h-10 resize-none rounded-md border border-gray-300 bg-white px-3 py-2 text-sm ring-offset-white placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:bg-slate-700 dark:border-slate-600 dark:text-white dark:placeholder:text-slate-400 dark:focus-visible:ring-offset-slate-800"
-                          style={{ fieldSizing: "content", maxWidth: "100%" }}
+                          className="block min-h-10 w-full resize-none rounded-md border border-gray-300 bg-white px-3 py-2 text-sm ring-offset-white placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:bg-slate-700 dark:border-slate-600 dark:text-white dark:placeholder:text-slate-400 dark:focus-visible:ring-offset-slate-800"
+                          style={{ fieldSizing: "content" }}
                           rows={1}
-                          onInput={(e) => { e.currentTarget.style.height = "auto"; e.currentTarget.style.height = `${Math.max(40, e.currentTarget.scrollHeight)}px` }}
+                          aria-label={`Nama program ${programIndex + 1}`}
                         />
                       </div>
                       <div className="flex items-center justify-between gap-2 sm:w-56">
@@ -353,7 +395,7 @@ export function DianggarkanPage() {
                           <p className="text-xs text-slate-500 dark:text-slate-400">Total</p>
                           <p className="font-bold text-blue-700 dark:text-blue-300">{formatCurrency(programTotal)}</p>
                         </div>
-                        <Button variant="ghost" size="icon" onClick={() => removeProgram(program.id)} title="Hapus program">
+                        <Button variant="ghost" size="icon" onClick={() => void removeProgram(program.id)} title="Hapus program">
                           <Trash2 className="h-4 w-4 text-red-500" />
                         </Button>
                       </div>
@@ -371,27 +413,24 @@ export function DianggarkanPage() {
                             <div className="space-y-1">
                               <textarea
                                 value={rincian.keterangan}
-                                onChange={(e) => {
-                                  resizeTextarea(e.currentTarget);
-                                  updateKeteranganRincian(program.id, rincian.id, e.target.value);
-                                }}
-                                onFocus={(e) => resizeTextarea(e.currentTarget)}
+                                onChange={(e) => updateKeteranganRincian(program.id, rincian.id, rapikanSaatMengetik(e, rapikanNominalKeterangan))}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') e.stopPropagation();
                                 }}
-                                className="min-h-10 w-full resize-none rounded-md border border-gray-300 bg-white px-3 py-2 text-sm leading-5 ring-offset-white placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:placeholder:text-slate-400 dark:focus-visible:ring-offset-slate-800"
-                                rows={2}
+                                className="block min-h-10 w-full resize-none rounded-md border border-gray-300 bg-white px-3 py-2 text-sm leading-5 ring-offset-white placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:placeholder:text-slate-400 dark:focus-visible:ring-offset-slate-800"
+                                style={{ fieldSizing: "content" }}
+                                rows={1}
+                                aria-label="Keterangan rincian"
                                 placeholder="Contoh: 32 minggu x 27 unit x Rp90.000"
                               />
                             </div>
                             <Input
                               value={jumlahDraftByRincian[rincian.id] ?? (Number(rincian.jumlah || 0) > 0 ? formatCurrency(Number(rincian.jumlah || 0)) : '')}
-                              onChange={(e) => updateJumlahRincian(program.id, rincian.id, e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Tab') commitJumlahRincian(rincian.id);
-                              }}
+                              onChange={(e) => updateJumlahRincian(program.id, rincian.id, rapikanSaatMengetik(e, tampilkanJumlah))}
+                              onBlur={() => commitJumlahRincian(rincian.id)}
+                              aria-label="Jumlah rincian"
                               className="text-right"
-                              placeholder="Rp0 atau 3 hari x 17.000.000"
+                              placeholder="Rp 0 atau 3 x 500.000"
                             />
                             <Button variant="ghost" size="icon" onClick={() => removeRincian(program.id, rincian.id)} title="Hapus rincian">
                               <X className="h-4 w-4 text-slate-400" />
@@ -414,10 +453,16 @@ export function DianggarkanPage() {
           </div>
         )}
       </DialogContent>
-      <DialogFooter>
-        <Button variant="outline" onClick={closeProgramDialog}>Batal</Button>
-        <Button onClick={saveProgramBudget} disabled={!canInput || isYearLocked}>Simpan Anggaran</Button>
-      </DialogFooter>
+      <div className="sticky bottom-0 z-10 -mx-6 -mb-6 mt-4 flex items-center justify-between gap-4 border-t border-slate-200 bg-white px-6 py-3 dark:border-slate-700 dark:bg-slate-800">
+        <div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Total Dianggarkan</p>
+          <p className="text-lg font-bold text-blue-700 dark:text-blue-300">{formatCurrency(totalProgramDraft)}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => void mintaTutupDialog()}>Batal</Button>
+          <Button onClick={saveProgramBudget} disabled={!canInput || isYearLocked}>Simpan Anggaran</Button>
+        </div>
+      </div>
     </Dialog>
   );
 
@@ -518,88 +563,33 @@ export function DianggarkanPage() {
                           const programs = getProgramsForKode(row.kode);
                           const hasBudget = Number(row.dianggarkan || 0) > 0;
                           const isProgramExpanded = expandedProgramKode === row.kode;
+                          const toggleRincian = () => setExpandedProgramKode(isProgramExpanded ? null : row.kode);
                           return (
                             <Fragment key={row.kode}>
-                              <tr className="border-b bg-slate-50/80 transition hover:bg-white dark:border-slate-700/50 dark:bg-slate-800/40 dark:hover:bg-slate-800">
+                              <tr
+                                className={`${isProgramExpanded ? '' : 'border-b'} ${programs.length > 0 ? 'cursor-pointer' : ''} bg-slate-50/80 transition hover:bg-white dark:border-slate-700/50 dark:bg-slate-800/40 dark:hover:bg-slate-800`}
+                                onClick={programs.length > 0 ? toggleRincian : undefined}
+                              >
                                 <td></td>
                                 <td className="px-4 py-3 pl-8 font-mono text-xs text-slate-600 dark:text-slate-300">{row.kode}</td>
                                 <td className="px-4 py-3">
                                   <p className="font-medium text-slate-800 dark:text-slate-100">{row.nama}</p>
-                                  <div className="mt-1 flex flex-wrap items-center gap-2">
-                                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${programs.length > 0 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}`}>
-                                      {programs.length > 0 ? `${programs.length} program` : 'Belum ada program'}
-                                    </span>
-                                    {hasBudget && (
-                                      <span className="inline-flex items-center gap-1 rounded-md bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                                        <Target className="h-3 w-3" /> Terisi
-                                      </span>
-                                    )}
-                                    {programs.length > 0 && (
-                                      <button
-                                        type="button"
-                                        className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-700 underline-offset-2 hover:bg-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-900/70"
-                                        onClick={() => setExpandedProgramKode(isProgramExpanded ? null : row.kode)}
-                                      >
-                                        {isProgramExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                                        {isProgramExpanded ? 'Tutup detail' : 'Buka detail'}
-                                      </button>
-                                    )}
-                                  </div>
+                                  {programs.length > 0 ? (
+                                    <TombolRincianProgram programs={programs} terbuka={isProgramExpanded} onToggle={toggleRincian} />
+                                  ) : (
+                                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{hasBudget ? 'Belum dirinci per program' : 'Belum diisi'}</p>
+                                  )}
                                 </td>
                                 <td className="px-4 py-3 text-right font-mono font-semibold text-blue-700 dark:text-blue-300">
                                   {hasBudget ? formatCurrency(row.dianggarkan) : '-'}
                                 </td>
                                 <td className="px-4 py-3 text-center">
-                                  <Button size="sm" variant="outline" disabled={!canInput || isYearLocked} onClick={() => openProgramDialog(row)}>
+                                  <Button size="sm" variant="outline" disabled={!canInput || isYearLocked} onClick={(event) => { event.stopPropagation(); openProgramDialog(row); }}>
                                     <Pencil className="mr-2 h-3.5 w-3.5" /> Susun
                                   </Button>
                                 </td>
                               </tr>
-                              {isProgramExpanded && (
-                                <tr className="border-b border-sky-100 bg-sky-50/50 dark:border-sky-900/50 dark:bg-slate-950/40">
-                                  <td></td>
-                                  <td colSpan={4} className="px-4 py-3">
-                                    <div className="ml-4 space-y-3 rounded-md border border-sky-200 bg-sky-50 p-3 shadow-sm dark:border-sky-900/60 dark:bg-sky-950/20">
-                                      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                                        <div>
-                                          <p className="text-xs font-semibold uppercase text-sky-700 dark:text-sky-300">Detail Keterangan Dianggarkan</p>
-                                          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{row.kode} - {row.nama}</p>
-                                        </div>
-                                        <p className="w-fit rounded-md bg-white px-2.5 py-1 font-mono text-sm font-bold text-blue-700 shadow-sm dark:bg-slate-950 dark:text-blue-300">
-                                          {formatCurrency(row.dianggarkan || 0)}
-                                        </p>
-                                      </div>
-                                      {programs.map((program) => {
-                                        const totalProgram = sumPrograms([program]);
-                                        return (
-                                          <div key={program.id} className="overflow-hidden rounded-md border border-emerald-200 bg-white shadow-sm dark:border-emerald-900/60 dark:bg-slate-900">
-                                            <div className="flex items-center justify-between gap-3 border-l-4 border-emerald-500 bg-emerald-50 px-3 py-2 dark:bg-emerald-950/30">
-                                              <div>
-                                                <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Program</p>
-                                                <p className="text-base font-extrabold text-emerald-950 dark:text-emerald-50">{program.namaProgram || 'Program Umum'}</p>
-                                              </div>
-                                              <div className="rounded-md bg-white px-3 py-1.5 text-right shadow-sm dark:bg-slate-950">
-                                                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Jumlah</p>
-                                                <p className="font-mono text-base font-extrabold text-emerald-700 dark:text-emerald-300">{formatCurrency(totalProgram)}</p>
-                                              </div>
-                                            </div>
-                                            <div className="divide-y divide-slate-100 px-3 py-1 text-sm dark:divide-slate-800">
-                                              {(program.rincian || []).length === 0 ? (
-                                                <div className="py-2 text-slate-500 dark:text-slate-400">Belum ada keterangan rincian.</div>
-                                              ) : (program.rincian || []).map((rincian) => (
-                                                <div key={rincian.id} className="flex items-center justify-between gap-3 py-1.5">
-                                                  <span className="text-slate-700 dark:text-slate-200">{rincian.keterangan || '-'}</span>
-                                                  <span className="rounded-md bg-slate-50 px-2 py-1 text-right font-mono font-bold text-slate-900 dark:bg-slate-950 dark:text-slate-100">{formatCurrency(rincian.jumlah || 0)}</span>
-                                                </div>
-                                              ))}
-                                            </div>
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
-                                  </td>
-                                </tr>
-                              )}
+                              {isProgramExpanded && programs.length > 0 && <BarisRincianProgram programs={programs} kolomSesudah={1} />}
                             </Fragment>
                           );
                         })}

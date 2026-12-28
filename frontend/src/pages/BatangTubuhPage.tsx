@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { generateId } from '@/lib/utils';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { BarisRincianProgram, TombolRincianProgram } from '@/components/RincianProgram';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
@@ -1332,13 +1333,11 @@ export function BatangTubuhPage() {
                               <td className="px-4 py-2 text-sm dark:text-slate-200">
                                 <div>{dr.nama}</div>
                                 {programCount > 0 && (
-                                  <button
-                                    type="button"
-                                    className="mt-1 text-xs font-semibold text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
-                                    onClick={() => setExpandedProgramKode(isProgramExpanded ? null : dr.kode)}
-                                  >
-                                    Buka detail
-                                  </button>
+                                  <TombolRincianProgram
+                                    programs={programs}
+                                    terbuka={isProgramExpanded}
+                                    onToggle={() => setExpandedProgramKode(isProgramExpanded ? null : dr.kode)}
+                                  />
                                 )}
                               </td>
                               {showDianggarkan && (
@@ -1359,33 +1358,13 @@ export function BatangTubuhPage() {
                               <td className="sticky right-0 z-10 px-4 py-2 text-center bg-slate-50/50 dark:bg-slate-800/30">
                               </td>
                             </tr>
-                            {isProgramExpanded && (
-                              <tr className="border-b border-sky-100 bg-sky-50/40 dark:border-sky-900/50 dark:bg-slate-950/40">
-                                <td></td>
-                                <td colSpan={6} className="px-4 py-3">
-                                  <div className="ml-4 space-y-3 rounded-md border border-sky-200 bg-sky-50 p-3 shadow-sm dark:border-sky-900/60 dark:bg-sky-950/20">
-                                    {programs.map((program) => {
-                                      const totalProgram = (program.rincian || []).reduce((sum, rincian) => sum + Number(rincian.jumlah || 0), 0);
-                                      return (
-                                        <div key={program.id} className="overflow-hidden rounded-md border border-emerald-200 bg-white shadow-sm dark:border-emerald-900/60 dark:bg-slate-900">
-                                          <div className="flex items-center justify-between gap-3 border-l-4 border-emerald-500 bg-emerald-50 px-3 py-2 dark:bg-emerald-950/30">
-                                            <p className="font-semibold text-emerald-950 dark:text-emerald-100">{program.namaProgram || 'Program Umum'}</p>
-                                            <p className="rounded bg-white px-2 py-1 font-mono text-sm font-bold text-emerald-700 dark:bg-slate-950 dark:text-emerald-300">{formatCurrency(totalProgram)}</p>
-                                          </div>
-                                          <div className="divide-y divide-slate-100 px-3 py-1 text-sm dark:divide-slate-800">
-                                            {(program.rincian || []).map((rincian) => (
-                                              <div key={rincian.id} className="flex items-center justify-between gap-3 py-1.5">
-                                                <span className="text-slate-700 dark:text-slate-200">{rincian.keterangan || '-'}</span>
-                                                <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(rincian.jumlah || 0)}</span>
-                                              </div>
-                                            ))}
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </td>
-                              </tr>
+                            {isProgramExpanded && programCount > 0 && (
+                              <BarisRincianProgram
+                                programs={programs}
+                                tampilkanKolomJumlah={showDianggarkan}
+                                kolomSesudah={(showRealisasi ? 1 : 0) + (showDianggarkan && showRealisasi ? 1 : 0) + 1}
+                                kelasJumlah='border-l border-blue-100 bg-blue-50/80 dark:border-blue-900 dark:bg-blue-900/20'
+                              />
                             )}
                           </React.Fragment>
                         );

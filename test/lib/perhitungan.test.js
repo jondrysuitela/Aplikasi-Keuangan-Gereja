@@ -18,7 +18,7 @@ function muat(file) {
   return modul.exports;
 }
 
-const { hitungDariKeterangan, hitungKolomJumlah, rapikanNominalKeterangan } = muat('budgetFormula.ts');
+const { hitungDariKeterangan, hitungKolomJumlah, posisiKursorRapi, rapikanNominalKeterangan, tampilkanJumlah } = muat('budgetFormula.ts');
 const { hitungTanggungan } = muat('rekonTanggungan.ts');
 const spasi = (teks) => teks.replace(/\u00a0/g, ' ');
 
@@ -39,6 +39,17 @@ describe('Hitungan Dianggarkan', () => {
     ['Paskah 2026 x 3 orang x 50.000', 150000],
     ['2 orang x 50.000\n3 hari x 100.000', 400000],
     ['2 x 50.000 = Rp 100.000 tahun 2026', 100000],
+    ['2 orang x (100.000 + 50.000)', 300000],
+    ['2 orang x (100.000 + 50.000', 300000],
+    ['(100.000 + 50.000) x 2', 300000],
+    ['(2 + 3) orang x 50.000', 250000],
+    ['2 x (3 hari x 100.000 + (20.000 + 30.000))', 700000],
+    ['2 x (100.000-20.000)', 160000],
+    ['1.000.000 : (2 x 5)', 100000],
+    ['Beli ATK (2 x 50.000)', 100000],
+    ['Beli ATK (100.000 + 50.000)', 150000],
+    ['Konsumsi (2 x 50.000) dan transport (3 x 20.000)', 160000],
+    ['Periode (2025-2026) 2 x 50.000', 100000],
   ];
   for (const [teks, jumlah] of hitungan) {
     it(`menghitung "${teks.replace('\n', ' | ')}"`, () => {
@@ -60,7 +71,7 @@ describe('Hitungan Dianggarkan', () => {
   }
 
   it('tidak menebak kalau hitungannya tidak jelas', () => {
-    for (const teks of ['Konsumsi 500.000', '(100.000 + 50.000) x 2', '50.000 - 100.000', '2 + 3 orang x 50.000', '']) {
+    for (const teks of ['Konsumsi 500.000', '(50.000 - 100.000) x 2', '2 x (konsumsi + transport)', '50.000 - 100.000', '2 + 3 orang x 50.000', '']) {
       assert.equal(hitungDariKeterangan(teks), null, teks);
     }
   });
@@ -79,6 +90,41 @@ describe('Hitungan Dianggarkan', () => {
       for (const huruf of angka) isi = rapikanNominalKeterangan(isi + huruf);
       assert.equal(hitungKolomJumlah(isi), Number(angka));
     }
+  });
+});
+
+describe('Mengetik nominal di Susun Anggaran', () => {
+  // Tanda | adalah posisi kursor.
+  const ketik = (isi, huruf, rapikan) => {
+    const kursor = isi.indexOf('|');
+    const teks = isi.replace('|', '');
+    const hapus = huruf === '<';
+    const mentah = hapus ? teks.slice(0, kursor - 1) + teks.slice(kursor) : teks.slice(0, kursor) + huruf + teks.slice(kursor);
+    const rapi = rapikan(mentah);
+    const posisi = posisiKursorRapi(mentah, hapus ? kursor - 1 : kursor + 1, rapi, hapus);
+    return `${rapi.slice(0, posisi)}|${rapi.slice(posisi)}`;
+  };
+  const semua = (isi, teks, rapikan) => spasi([...teks].reduce((nilai, huruf) => ketik(nilai, huruf, rapikan), isi.replace(/Rp /g, 'Rp\u00a0')));
+
+  it('kursor tetap di tempat saat nominal di tengah diubah', () => {
+    assert.equal(semua('5 orang x Rp 2|00.000', '73', rapikanNominalKeterangan), '5 orang x Rp 27.3|00.000');
+    assert.equal(semua('Rp 1.500|.000', '9', tampilkanJumlah), 'Rp 15.009|.000');
+    assert.equal(semua('Rp 1.500|.000', '<<', tampilkanJumlah), 'Rp 15|.000');
+    assert.equal(semua('Rp 1.|500.000', '<', tampilkanJumlah), 'Rp 1|.500.000');
+    for (const rapikan of [rapikanNominalKeterangan, tampilkanJumlah]) {
+      assert.equal(semua('Rp 2|00.000', '<3', rapikan), 'Rp 3|00.000');
+      assert.equal(semua('Rp 1|.500.000', '<2', rapikan), 'Rp 2|.500.000');
+    }
+    assert.equal(semua('5 orang x Rp |200.000', '<<<', rapikanNominalKeterangan), '5 orang |Rp 200.000');
+    assert.equal(semua('5 orang x Rp 20|0.000', '<<<', rapikanNominalKeterangan).endsWith('0.000'), true);
+    assert.equal(semua('Honor| 5 orang x Rp 200.000', ' tim', rapikanNominalKeterangan), 'Honor tim| 5 orang x Rp 200.000');
+  });
+
+  it('hitungan di kolom Jumlah tampil seperti yang diketik', () => {
+    assert.equal(semua('|', '3 hari x 17.000.000', tampilkanJumlah), '3 hari x 17.000.000|');
+    assert.equal(semua('|', '0,5 x 1000000', tampilkanJumlah), '0,5 x 1000000|');
+    assert.equal(semua('|', '1500000', tampilkanJumlah), 'Rp 1.500.000|');
+    assert.equal(semua('Rp 1.000|', '<<<<', tampilkanJumlah), '|');
   });
 });
 

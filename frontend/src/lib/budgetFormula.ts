@@ -75,15 +75,43 @@ function hitungSuku(teks: string, angka: Angka[], operator: Operator[], wajibUan
   }, 1);
 }
 
-function hitungRumus(teks: string, wajibUang: boolean): number | null {
-  const bagian = teks.split('=');
+/**
+ * Hitung isi kurung lebih dulu lalu ganti dengan hasilnya, misalnya
+ * "2 orang x (100.000 + 50.000)". Mengembalikan null kalau isi kurung tidak jelas.
+ */
+function selesaikanKurung(teks: string): string | null {
+  // Kurung yang belum ditutup (masih diketik) dianggap tertutup di ujung.
+  const belumTutup = (teks.match(/\(/g) || []).length - (teks.match(/\)/g) || []).length;
+  let hasil = teks + ')'.repeat(Math.max(0, belumTutup));
+  for (;;) {
+    const cocok = /\(([^()]*)\)/.exec(hasil);
+    if (!cocok) return hasil;
+    const isi = cocok[1];
+    const sebelum = hasil.slice(0, cocok.index);
+    const perluDihitung = /\+|\d\s*[-–]\s*(?:Rp|\d)/i.test(isi) || /[:/÷]\s*$/.test(sebelum);
+    const uang = perluDihitung ? hitungRumus(isi, true) : null;
+    const nilai = perluDihitung ? uang ?? hitungRumus(isi, false, true) : null;
+    let pengganti = ` ${isi} `;
+    if (nilai !== null && nilai > 0) {
+      const angka = Number.isInteger(nilai) ? String(nilai) : nilai.toFixed(4).replace('.', ',');
+      // "x 1" membuat hasil kurung yang berdiri sendiri tetap terbaca sebagai hitungan.
+      pengganti = ` ${uang !== null ? 'Rp' : ''}${angka} x 1 `;
+    } else if (/\+|\s-\s/.test(isi)) {
+      return null;
+    }
+    hasil = sebelum + pengganti + hasil.slice(cocok.index + cocok[0].length);
+  }
+}
+
+function hitungRumus(teksAsli: string, wajibUang: boolean, dalamKurung = false): number | null {
+  const bagian = teksAsli.split('=');
   if (bagian.length > 1) {
     const hasilTertulis = bacaAngka(bagian[bagian.length - 1])[0];
     if (hasilTertulis?.uang) return hasilTertulis.nilai;
-    return hitungRumus(bagian[0], wajibUang);
+    return hitungRumus(bagian[0], wajibUang, dalamKurung);
   }
-  // Penjumlahan di dalam kurung belum didukung; lebih baik tidak menebak.
-  if (/\([^()]*(?:\+|\s-\s)[^()]*\)/.test(teks)) return null;
+  const teks = selesaikanKurung(teksAsli);
+  if (teks === null) return null;
 
   const angka = bacaAngka(teks);
   let total: number | null = null;
@@ -107,7 +135,7 @@ function hitungRumus(teks: string, wajibUang: boolean): number | null {
     let mulai = 0;
     for (let posisi = 0; posisi <= operator.length; posisi++) {
       if (posisi < operator.length && operator[posisi] !== '+' && operator[posisi] !== '-') continue;
-      const suku = hitungSuku(teks, rangkaian.slice(mulai, posisi + 1), operator.slice(mulai, posisi), wajibUang || adaTambahKurang);
+      const suku = hitungSuku(teks, rangkaian.slice(mulai, posisi + 1), operator.slice(mulai, posisi), wajibUang || (adaTambahKurang && !dalamKurung));
       if (suku === null) return null;
       jumlah += operator[mulai - 1] === '-' ? -suku : suku;
       mulai = posisi + 1;
@@ -152,12 +180,13 @@ export function hitungKolomJumlah(teks: string): number {
 export function rapikanNominalKeterangan(teks: string) {
   const raw = String(teks || '');
   if (!raw.trim()) return '';
-  return raw.replace(/(Rp\.?\s*)?\d[\d.]*(?:,\d+)*/gi, (cocok, rp: string | undefined, posisi: number) => {
+  return raw.replace(/(Rp[.\s]*)?\d[\d.]*(?:,\d+)*/gi, (cocok, rp: string | undefined, posisi: number) => {
     if (cocok.includes(',') || menempelHuruf(raw, posisi)) return cocok;
     const titikAkhir = cocok.match(/\.+$/)?.[0] || '';
     const isi = cocok.slice(rp?.length || 0, cocok.length - titikAkhir.length);
     const digit = isi.replace(/\./g, '');
-    if (digit.length < 4) return cocok;
+    // Diawali nol berarti angka depannya baru dihapus untuk diganti; nolnya jangan dibuang.
+    if (digit.length < 4 || digit.startsWith('0')) return cocok;
     if (!rp) {
       const sebelum = raw.slice(0, posisi);
       const sesudah = raw.slice(posisi + cocok.length);
@@ -167,4 +196,29 @@ export function rapikanNominalKeterangan(teks: string) {
     }
     return formatCurrency(Number(digit)) + titikAkhir;
   });
+}
+
+/** Tampilan kolom Jumlah saat diketik: nominal polos diberi Rp, hitungan dibiarkan apa adanya. */
+export function tampilkanJumlah(teks: string) {
+  const raw = String(teks || '');
+  if (!/^\s*(?:Rp\.?\s*)?[\d.]*$/i.test(raw)) return raw.replace(/^\s*Rp\.?\s*(?=\d{1,3}\s*[a-z*×])/i, '');
+  // Di bawah seribu belum diberi Rp, karena bisa jadi awal hitungan seperti "3 hari x ...".
+  const digit = raw.replace(/\D/g, '');
+  if (/^0\d/.test(digit)) return raw;
+  return Number(digit) >= 1000 ? formatCurrency(Number(digit)) : digit;
+}
+
+const hitungIsi = (teks: string) => teks.replace(/Rp\.?|[.\s]/gi, '').length;
+
+/** Posisi kursor setelah nominal dirapikan, supaya tetap di antara angka yang sama. */
+export function posisiKursorRapi(mentah: string, kursor: number, rapi: string, menghapusMundur = false) {
+  if (mentah === rapi) return kursor;
+  const sisa = hitungIsi(mentah.slice(kursor));
+  if (!menghapusMundur && rapi.startsWith(mentah.slice(0, kursor)) && hitungIsi(rapi.slice(kursor)) === sisa) return kursor;
+  let posisi = rapi.length;
+  while (posisi > 0 && hitungIsi(rapi.slice(posisi)) !== sisa) posisi -= 1;
+  if (!menghapusMundur) return rapi[posisi - 1] === '.' && /\d/.test(rapi[posisi] || '') ? posisi - 1 : posisi;
+  // Backspace tidak boleh tertahan di titik ribuan atau "Rp" yang dipasang otomatis.
+  if (/Rp$/i.test(mentah.slice(0, kursor))) return rapi.slice(0, posisi).replace(/Rp[.\s]*$/i, '').length;
+  return rapi[posisi - 1] === '.' ? posisi - 1 : posisi;
 }
