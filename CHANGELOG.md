@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.8.4](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.3...v1.8.4) (2026-12-28)
+
+
+### Fitur
+
+* tampilan lebih ringkas, Dashboard bisa diklik, dan pintasan Buku Kas ([8bff17b](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/8bff17bb3c2de5b0a6560f36d04600c4c2c093bc))
+
+
+### Dokumentasi
+
+* tambah release notes v1.8.4 ([9d0c541](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/9d0c5419f1301ed89dda9b90fb69679d8b604b22))
+
+
+### Perbaikan
+
+* betulkan cetak F4, logo, dan baris terbelah di laporan ([76a6c0d](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/76a6c0d9e37d3e1f7ec879dd792a05f006b91544))
+* tampilkan jendela Preview Cetak di aplikasi terpasang dan ringankan laporan panjang ([47da276](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/47da276bc85c7470d77bcb5fe22a5dfd813c6135))
+
 ### [1.8.3](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.2...v1.8.3) (2026-12-28)
 
 
