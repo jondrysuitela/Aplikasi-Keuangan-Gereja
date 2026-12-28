@@ -10,6 +10,26 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.7',
+    date: '2026-12-28',
+    label: 'Susun Anggaran Lebih Aman dan Jelas',
+    stability: 'patch',
+    summary: 'Pop up Susun Anggaran lebih aman dipakai, dan rincian anggaran tampil terpisah untuk tiap program.',
+    highlights: [
+      'Kursor tidak lagi loncat saat nominal diubah di tengah.',
+      'Hitungan dengan tanda kurung sekarang benar, misalnya 2 orang x (100.000 + 50.000).',
+      'Menutup pop up atau menghapus program minta konfirmasi kalau ada isian.',
+      'Total dan tombol Simpan Anggaran selalu terlihat walau rinciannya banyak.',
+      'Rincian tampil per program dengan nomor dan total, di Susun Anggaran dan Batang Tubuh.',
+      'Setelah disimpan, rincian anggaran langsung terbuka untuk dicek.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test export, perhitungan, dan pengetikan nominal hijau.',
+      'Build frontend hijau.',
+    ],
+  },
+  {
     version: '1.8.6',
     date: '2026-12-28',
     label: 'Batang Tubuh dan Tampilan Lebih Rapi',
