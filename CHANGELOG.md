@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.8.6](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.5...v1.8.6) (2026-12-28)
+
+
+### Fitur
+
+* kembalikan nama Batang Tubuh dan rapikan tampilan semua halaman ([89ad737](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/89ad73776434e586d40d27c8d0e540dfb5031537))
+
+
+### Dokumentasi
+
+* tambah release notes v1.8.6 ([93d997e](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/93d997ee11193eceeb067d57803f6cc72e2fd633))
+
+
+### Perbaikan
+
+* rapikan jendela preview cetak dan angka minus Batang Tubuh saat dicetak ([be0f054](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/be0f05483cb400693e775b4a7a3a2fdaa822a807))
+
 ### [1.8.5](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.4...v1.8.5) (2026-12-28)
 
 
