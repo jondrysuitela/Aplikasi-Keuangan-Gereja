@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.8.7](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.6...v1.8.7) (2026-12-28)
+
+
+### Perbaikan
+
+* perbaiki pop up Susun Anggaran dan tampilkan rincian per program ([6825b37](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/6825b37f6cdce692dcd87c181a98e925adab6ac5))
+
+
+### Dokumentasi
+
+* tambah release notes v1.8.7 ([93ef91b](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/93ef91bcced975f903db54c57e56ed41e569836a))
+
 ### [1.8.6](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.5...v1.8.6) (2026-12-28)
 
 
