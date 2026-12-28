@@ -21,6 +21,7 @@ export function buildProjectSnapshot() {
     batangTubuhAnggaranByYear: state.batangTubuhAnggaranByYear,
     batangTubuhProgramByYear: state.batangTubuhProgramByYear,
     doorscrieftTransaksis: state.doorscrieftTransaksis,
+    doorscrieftLembars: state.doorscrieftLembars,
     tahunAktif: state.tahunAktif,
     lockedYears: state.lockedYears,
     selectedBulan: state.selectedBulan,
@@ -122,6 +123,11 @@ export function restoreSnapshotData(rawData: string) {
       return restored;
     });
   }
+  if (Array.isArray(parsed.doorscrieftLembars)) {
+    parsed.doorscrieftLembars = parsed.doorscrieftLembars.filter(isSnapshotRecord).map((item) => ({
+      id: String(item.id || ''), label: String(item.label || 'Lembar'), tahun: Number(item.tahun) || new Date().getFullYear(),
+    }));
+  }
   if (Array.isArray(parsed.auditLogs)) {
     parsed.auditLogs = parsed.auditLogs.filter(isSnapshotRecord).map((item) => restoreDates(item, ['createdAt']));
   }
@@ -151,6 +157,7 @@ export function restoreSnapshotData(rawData: string) {
     'pemasukans',
     'pengeluarans',
     'doorscrieftTransaksis',
+    'doorscrieftLembars',
     'kodeAnggarans',
     'subSeksis',
     'batangTubuhs',
@@ -177,6 +184,10 @@ export function restoreSnapshotData(rawData: string) {
     'realisasis',
     'selectedBulan',
   ].forEach(copyIfTruthy);
+
+  // Array kosong pada snapshot adalah instruksi reset yang valid, khususnya
+  // saat project/master baru tidak memiliki lembar Doorscrieft.
+  if (Array.isArray(parsed.doorscrieftLembars)) nextState.doorscrieftLembars = parsed.doorscrieftLembars;
 
   if (Array.isArray(parsed.lockedYears)) nextState.lockedYears = parsed.lockedYears;
   if (parsed.penandatanganKiriNama !== undefined) nextState.penandatanganKiriNama = parsed.penandatanganKiriNama ?? '';

@@ -18,7 +18,6 @@ const CekDataPage = lazy(() => import('@/pages/CekDataPage').then((m) => ({ defa
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const DianggarkanPage = lazy(() => import('@/pages/DianggarkanPage').then((m) => ({ default: m.DianggarkanPage })));
 const DoorscrieftInputPage = lazy(() => import('@/pages/DoorscrieftInputPage').then((m) => ({ default: m.DoorscrieftInputPage })));
-const InputDataPage = lazy(() => import('@/pages/InputDataPage').then((m) => ({ default: m.InputDataPage })));
 const KomponenBelanjaPage = lazy(() => import('@/pages/KomponenBelanjaPage').then((m) => ({ default: m.KomponenBelanjaPage })));
 const KomponenPendapatanPage = lazy(() => import('@/pages/KomponenPendapatanPage').then((m) => ({ default: m.KomponenPendapatanPage })));
 const LaporanBulananPage = lazy(() => import('@/pages/LaporanBulananPage').then((m) => ({ default: m.LaporanBulananPage })));
@@ -116,7 +115,6 @@ function ProtectedApp() {
           <Route path="/" element={<ProjectHomePage />} />
           <Route path="/dianggarkan" element={<DianggarkanPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/input-data" element={<InputDataPage />} />
           <Route path="/pemasukan" element={<PemasukanPage />} />
           <Route path="/pengeluaran" element={<PengeluaranPage />} />
           <Route path="/laporan" element={<LaporanBulananPage />} />

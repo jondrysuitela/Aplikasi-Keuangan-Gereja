@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { User, UserAccount, KategoriPendapatan, KategoriBelanja, SubSeksi, Pemasukan, Pengeluaran, RealisasiAnggaran, KodeAnggaranItem, DoorscrieftRowInput, BatangTubuhDetailRow, BatangTubuhItem, BatangTubuhProgram, AuditLog } from '@/types';
 import { generateId } from '@/lib/utils';
+import { getRowLembarId, registerLembars, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
 
 type OrganizationLevel = 'klasis' | 'jemaat';
 
@@ -124,6 +125,13 @@ function normalizeKodeAnggaranItems(items: KodeAnggaranItem[] = []) {
 
 
 interface AppState {
+  // Daftar lembar Doorscrieft per tahun, termasuk yang masih kosong.
+  doorscrieftLembars: DoorscrieftLembar[];
+  setDoorscrieftLembars: (lembars: DoorscrieftLembar[]) => void;
+  registerDoorscrieftLembars: (tahun: number) => void;
+  addDoorscrieftLembar: (tahun: number, label?: string) => string;
+  renameDoorscrieftLembar: (id: string, label: string) => void;
+  removeDoorscrieftLembar: (id: string, tahun: number) => void;
   user: User | null;
   setUser: (user: User | null) => void;
   logout: () => void;
@@ -795,6 +803,29 @@ export const useStore = create<AppState>()(
 
 
       // Transaksi doorscrieft
+      doorscrieftLembars: [],
+      setDoorscrieftLembars: (lembars) => set({ doorscrieftLembars: lembars }),
+      registerDoorscrieftLembars: (tahun) => set((state) => ({
+        doorscrieftLembars: registerLembars(state.doorscrieftLembars, state.doorscrieftTransaksis, tahun),
+      })),
+      addDoorscrieftLembar: (tahun, label) => {
+        const id = generateId();
+        set((state) => {
+          // Lembar lama yang belum terdaftar didaftarkan dulu agar lembar baru selalu di akhir.
+          const lembars = registerLembars(state.doorscrieftLembars, state.doorscrieftTransaksis, tahun);
+          const nomor = lembars.filter((item) => item.tahun === tahun).length + 1;
+          return { doorscrieftLembars: [...lembars, { id, tahun, label: label || `Lembar ${nomor}` }] };
+        });
+        return id;
+      },
+      renameDoorscrieftLembar: (id, label) => set((state) => ({ doorscrieftLembars: state.doorscrieftLembars.map((item) => item.id === id ? { ...item, label } : item) })),
+      // Hanya tahun yang diminta; ID lembar yang sama bisa dipakai di tahun lain.
+      removeDoorscrieftLembar: (id, tahun) => set((state) => ({
+        doorscrieftLembars: state.doorscrieftLembars.filter((item) => !(item.id === id && item.tahun === tahun)),
+        doorscrieftTransaksis: state.doorscrieftTransaksis.filter(
+          (item) => !(getRowLembarId(item) === id && new Date(item.tanggal).getFullYear() === tahun)
+        ),
+      })),
       doorscrieftTransaksis: [],
       setDoorscrieftTransaksis: (transaksis) => set((state) => {
         const lockedRows = (rows: DoorscrieftRowInput[]) => rows
@@ -1087,6 +1118,23 @@ const loadFromStorage = (): Partial<AppState> => {
 };
 
 const saved = loadFromStorage();
+if (Array.isArray((saved as Partial<AppState>).doorscrieftLembars)) {
+  useStore.setState({ doorscrieftLembars: (saved as Partial<AppState>).doorscrieftLembars });
+}
+// Migrasi data lama: setiap lembarId yang sudah ada dibuat menjadi registry bersama.
+const savedLembars = (saved as Partial<AppState>).doorscrieftLembars;
+if (!Array.isArray(savedLembars) || savedLembars.length === 0) {
+  const rows = Array.isArray(saved.doorscrieftTransaksis) ? saved.doorscrieftTransaksis : [];
+  const seen = new Set<string>();
+  const migrated = rows.map((row) => {
+    const item = row as DoorscrieftRowInput;
+    const id = item.lembarId || 'default';
+    if (seen.has(id)) return null;
+    seen.add(id);
+    return { id, label: id === 'default' ? 'Lembar 1' : `Lembar ${seen.size}`, tahun: new Date(item.tanggal).getFullYear() || new Date().getFullYear() };
+  }).filter(Boolean) as Array<{ id: string; label: string; tahun: number }>;
+  if (migrated.length) useStore.setState({ doorscrieftLembars: migrated });
+}
 if (saved.doorscrieftTransaksis) {
   useStore.setState({ doorscrieftTransaksis: saved.doorscrieftTransaksis });
 }
@@ -1180,6 +1228,7 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 useStore.subscribe((state) => {
   const data = {
     doorscrieftTransaksis: state.doorscrieftTransaksis,
+    doorscrieftLembars: state.doorscrieftLembars,
     kodeAnggarans: state.kodeAnggarans,
     subSeksis: state.subSeksis,
     batangTubuhs: state.batangTubuhs,
@@ -1218,7 +1267,7 @@ useStore.subscribe((state) => {
     } catch {
       // Storage full or unavailable — silently skip
     }
-  }, 300);
+  }, 1000);
 });
 
 function buildDirtySignature(state: AppState) {

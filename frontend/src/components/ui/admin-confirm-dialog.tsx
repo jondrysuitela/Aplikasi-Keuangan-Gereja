@@ -81,7 +81,7 @@ export function AdminConfirmProvider({ children }: { children: ReactNode }) {
   return (
     <AdminConfirmContext.Provider value={adminConfirm}>
       {children}
-      <Dialog open={Boolean(options)} onOpenChange={(open) => { if (!open && !isChecking) resolve(false); }}>
+      <Dialog open={Boolean(options)} onOpenChange={(open) => { if (!open && !isChecking) resolve(false); }} contentClassName='w-[min(460px,calc(100vw-2rem))]'>
         <DialogContent>
           <form onSubmit={handleSubmit}>
             <DialogHeader>

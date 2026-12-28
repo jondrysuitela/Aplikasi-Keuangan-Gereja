@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@/stores';
+import { getLembarLabel, getOrderedLembarIds, getRowLembarId, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -142,6 +143,11 @@ export function DoorscrieftInputPage() {
     deleteDoorscrieftTransaksi,
     setDoorscrieftTransaksis,
     addAuditLog,
+    doorscrieftLembars,
+    addDoorscrieftLembar,
+    setDoorscrieftLembars,
+    registerDoorscrieftLembars,
+    removeDoorscrieftLembar,
   } = useStore();
   const isYearLocked = lockedYears.includes(tahunAktif);
   const canInput = can(user?.role, 'input');
@@ -155,13 +161,13 @@ export function DoorscrieftInputPage() {
   }, [tahunAktif]);
 
   // --- Undo history: snapshot-based, max 50 steps ---
-  const undoHistoryRef = useRef<DoorscrieftRowInput[][]>([]);
+  const undoHistoryRef = useRef<{ rows: DoorscrieftRowInput[]; lembars: DoorscrieftLembar[] }[]>([]);
   const [undoCount, setUndoCount] = useState(0);
 
   const pushUndoSnapshot = () => {
     undoHistoryRef.current = [
       ...undoHistoryRef.current.slice(-49),
-      JSON.parse(JSON.stringify(doorscrieftTransaksis)),
+      { rows: JSON.parse(JSON.stringify(doorscrieftTransaksis)), lembars: doorscrieftLembars },
     ];
     setUndoCount(undoHistoryRef.current.length);
   };
@@ -178,15 +184,21 @@ export function DoorscrieftInputPage() {
     }
     setUndoCount(undoHistoryRef.current.length);
     // Re-hydrate Date fields
-    const restored = snapshot.map((t) => ({
+    const restored = snapshot.rows.map((t) => ({
       ...t,
       tanggal: new Date(t.tanggal),
       createdAt: t.createdAt ? new Date(t.createdAt) : new Date(),
       updatedAt: t.updatedAt ? new Date(t.updatedAt) : undefined,
     }));
     setDoorscrieftTransaksis(restored);
+    // Lembar yang dibuat setelah snapshot tetap dipertahankan di akhir.
+    const currentLembars = useStore.getState().doorscrieftLembars;
+    setDoorscrieftLembars([
+      ...snapshot.lembars,
+      ...currentLembars.filter((item) => !snapshot.lembars.some((old) => old.id === item.id && old.tahun === item.tahun)),
+    ]);
     addAuditLog('Undo Doorscrieft', 'Doorscrieft', `${restored.length} baris dipulihkan`);
-  }, [addAuditLog, isYearLocked, setDoorscrieftTransaksis, showLockedYearMessage]);
+  }, [addAuditLog, isYearLocked, setDoorscrieftLembars, setDoorscrieftTransaksis, showLockedYearMessage]);
 
   // Ctrl+Z listener
   useEffect(() => {
@@ -292,11 +304,6 @@ export function DoorscrieftInputPage() {
   // Lembar aktif (index unique lembarId groups)
   const [activeLembar, setActiveLembar] = useState(0);
   const [jumpLembarValue, setJumpLembarValue] = useState('1');
-// Per-lembar labels (editable)
-  const [lembarLabels, setLembarLabels] = useState<Record<string, string>>({});
-  // Lembar kosong yang dibuat lewat tombol "+ Lembar" (belum berisi baris transaksi).
-  // Langsung dimunculkan di navigasi agar penambahan lembar terlihat jelas.
-  const [createdEmptyLembars, setCreatedEmptyLembars] = useState<string[]>([]);
   // Track lembarId targeted by the currently open input dialog.
   const inputLembarIdRef = useRef<string | null>(null);
   const insertBeforeRef = useRef<string | null>(null);
@@ -316,27 +323,14 @@ export function DoorscrieftInputPage() {
   }, [doorscrieftTransaksis, tahunAktif]);
 
 // Group by lembarId instead of date — each lembar is independent.
-  // Lembar yang baru dibuat via "+ Lembar" (belum punya baris) ditambahkan di
-  // akhir agar langsung terlihat di navigasi/pagination tanpa menunggu input.
+  // Lembar kosong tetap di posisinya agar nomor lembar lain tidak bergeser.
   const dateGroups = useMemo(() => {
-    // Preserve creation order: first seen lembarId = first group
-    const groups: Record<string, DoorscrieftRowInput[]> = {};
-    const order: string[] = [];
-    allRows.forEach((r) => {
-      const key = r.lembarId || 'default';
-      if (!groups[key]) {
-        groups[key] = [];
-        order.push(key);
-      }
-      groups[key].push(r);
-    });
-    const filled = order.map((key) => [key, groups[key]] as [string, DoorscrieftRowInput[]]);
-    const filledIds = new Set(order);
-    const empty = createdEmptyLembars
-      .filter((id) => !filledIds.has(id))
-      .map((id) => [id, []] as [string, DoorscrieftRowInput[]]);
-    return [...filled, ...empty];
-  }, [allRows, createdEmptyLembars]);
+    const groups = new Map<string, DoorscrieftRowInput[]>(
+      getOrderedLembarIds(doorscrieftLembars, allRows, tahunAktif).map((id) => [id, []])
+    );
+    allRows.forEach((r) => groups.get(getRowLembarId(r))?.push(r));
+    return Array.from(groups.entries());
+  }, [allRows, doorscrieftLembars, tahunAktif]);
 
   const activeLembarId = dateGroups[activeLembar]?.[0] ?? '';
 
@@ -383,7 +377,7 @@ export function DoorscrieftInputPage() {
   // Filtered rows for active date + search
   const filteredRows = useMemo(() => {
     if (!dateGroups.length) return [];
-    const rows = dateGroups[activeLembar][1];
+    const rows = dateGroups[activeLembar]?.[1] ?? [];
     const q = debouncedSearch.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((r) => {
@@ -894,9 +888,7 @@ export function DoorscrieftInputPage() {
     }
 let targetLembarId = activeLembarId;
     if (!targetLembarId) {
-      targetLembarId = generateId();
-      setLembarLabels((prev) => ({ ...prev, [targetLembarId]: 'Lembar 1' }));
-      setCreatedEmptyLembars((prev) => [...prev, targetLembarId]);
+      targetLembarId = addDoorscrieftLembar(tahunAktif);
       pendingNewLembarIdRef.current = targetLembarId;
     } else {
       pendingNewLembarIdRef.current = null;
@@ -1328,7 +1320,7 @@ if (!lanjut) return;
     }
     const [lembarId] = dateGroups[idx] || [];
     if (!lembarId) return;
-    const label = lembarLabels[lembarId] || `Lembar ${idx + 1}`;
+    const label = getLembarLabel(doorscrieftLembars, lembarId, tahunAktif, idx);
     const lanjut = await confirm({
       title: `Hapus semua data di ${label}?`,
       description: 'Semua baris pada lembar ini akan dihapus. Data masih bisa dipulihkan lewat Undo selama sesi ini.',
@@ -1336,23 +1328,8 @@ if (!lanjut) return;
       tone: 'danger',
     });
 if (!lanjut) return;
-    const rowsToDelete = dateGroups[idx][1];
-    if (rowsToDelete.length > 0) {
-      pushUndoSnapshot();
-      try {
-        rowsToDelete.forEach((r: DoorscrieftRowInput) => deleteDoorscrieftTransaksi(r.id));
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Lembar gagal dihapus.');
-        return;
-      }
-    }
-    // Hapus lembar kosong (yang dibuat via "+ Lembar") beserta labelnya
-    setCreatedEmptyLembars((prev) => prev.filter((id) => id !== lembarId));
-    setLembarLabels((prev) => {
-      const next = { ...prev };
-      delete next[lembarId];
-      return next;
-    });
+    pushUndoSnapshot();
+    removeDoorscrieftLembar(lembarId, tahunAktif);
     // Navigate to previous lembar if current is deleted
     if (activeLembar >= dateGroups.length - 1) {
       setActiveLembar(Math.max(0, dateGroups.length - 2));
@@ -1380,7 +1357,7 @@ if (!lanjut) return;
 await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     pushUndoSnapshot();
     setDoorscrieftTransaksis([]);
-    setCreatedEmptyLembars([]);
+    setDoorscrieftLembars([]);
     addAuditLog('Hapus Semua Doorscrieft', 'Doorscrieft', `Tahun ${tahunAktif}`, String(tahunAktif));
     toast.success('Semua data Doorscrieft dihapus.');
   };
@@ -1426,17 +1403,19 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
         if (id === activeLembarId) return [id, rows.filter((r) => !selectedMoveIds.has(r.id))] as const;
         if (id === moveTargetId) return [id, [...rows, ...movedRows]] as const;
         return [id, rows] as const;
-      })
-      .filter(([, rows]) => rows.length > 0);
+      });
 
-    // Nomor lembar mengikuti baris pertama tiap lembar di store, jadi baris tahun
-    // aktif disusun ulang per lembar agar urutan lembar tidak berubah.
+    // Baris tahun aktif disusun ulang per lembar agar urutan di store tetap
+    // mengikuti urutan lembar.
     const orderedRows = nextGroups.flatMap(([, rows]) => rows);
     const activeYearIds = new Set(allRows.map((r) => r.id));
     let cursor = 0;
     const nextTransaksis = doorscrieftTransaksis.map((r) => (activeYearIds.has(r.id) ? orderedRows[cursor++] : r));
 
     pushUndoSnapshot();
+    // Daftarkan dulu semua lembar supaya lembar asal yang jadi kosong tidak
+    // hilang dan nomor lembar lain tidak bergeser.
+    registerDoorscrieftLembars(tahunAktif);
     try {
       setDoorscrieftTransaksis(nextTransaksis);
     } catch (error) {
@@ -1445,9 +1424,9 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     }
 
     const targetIndex = nextGroups.findIndex(([id]) => id === moveTargetId);
-    const sourceIndex = nextGroups.findIndex(([id]) => id === activeLembarId);
-    // Lembar asal yang jadi kosong tidak tampil lagi, jadi buka lembar tujuan.
-    setActiveLembar(sourceIndex >= 0 ? sourceIndex : targetIndex);
+    // Kalau lembar asal jadi kosong, buka lembar tujuan.
+    const sourceIsEmpty = nextGroups[activeLembar][1].length === 0;
+    setActiveLembar(sourceIsEmpty ? targetIndex : activeLembar);
     addAuditLog(
       'Pindah Lembar Doorscrieft',
       'Doorscrieft',
@@ -1493,8 +1472,8 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
       showLockedYearMessage();
       return;
     }
-    // Create a new lembar with its own ID
-    const newLembarId = generateId();
+    // Lembar baru didaftarkan di store agar tetap ada walau belum berisi data.
+    const newLembarId = addDoorscrieftLembar(tahunAktif);
     const newLabel = `Lembar ${dateGroups.length + 1}`;
 
     // Compute new number from existing data
@@ -1504,9 +1483,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     }, 0);
     const newNo = String(currentMax + 1);
 
-// Pre-set label and store lembarId ref for form submission
-    setLembarLabels((prev) => ({ ...prev, [newLembarId]: newLabel }));
-    setCreatedEmptyLembars((prev) => [...prev, newLembarId]);
+    // Store lembarId ref for form submission
     inputLembarIdRef.current = newLembarId;
     pendingNewLembarIdRef.current = newLembarId;
 
@@ -1637,7 +1614,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
             <div className='flex flex-wrap items-center gap-1'>
               {compactLembarIndexes.map((idx, position) => {
                 const [lembarId] = dateGroups[idx];
-                const label = lembarLabels[lembarId] || `Lembar ${idx + 1}`;
+                const label = getLembarLabel(doorscrieftLembars, lembarId, tahunAktif, idx);
                 const previous = compactLembarIndexes[position - 1];
                 const showGap = previous !== undefined && idx - previous > 1;
                 return (

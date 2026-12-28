@@ -40,7 +40,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <Dialog open={Boolean(options)} onOpenChange={(open) => { if (!open) resolve(false); }}>
+      <Dialog open={Boolean(options)} onOpenChange={(open) => { if (!open) resolve(false); }} contentClassName='w-[min(420px,calc(100vw-2rem))]'>
         <DialogContent>
           <DialogHeader>
             <div className='flex items-start gap-3'>
