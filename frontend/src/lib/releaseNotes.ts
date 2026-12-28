@@ -10,6 +10,24 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.5',
+    date: '2026-12-28',
+    label: 'Tombol Tema Gelap',
+    stability: 'patch',
+    summary: 'Tema gelap dan terang bisa diganti dari bar atas, dan pilihannya langsung aktif saat aplikasi dibuka.',
+    highlights: [
+      'Tombol bulan/matahari di bar atas untuk ganti tema, tersedia di semua halaman dan untuk semua akun.',
+      'Tema yang dipilih langsung aktif saat aplikasi dibuka, tanpa perlu membuka Pengaturan dulu.',
+      'Cetak Buku Kas selalu putih walaupun tema aplikasi gelap.',
+      'Halaman login selalu terang supaya tulisannya tetap terbaca.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test export, perhitungan, dan saran uraian hijau.',
+      'Build frontend hijau.',
+    ],
+  },
+  {
     version: '1.8.4',
     date: '2026-12-28',
     label: 'Tampilan Baru & Cetak Rapi',
