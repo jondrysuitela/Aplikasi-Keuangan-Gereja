@@ -15,6 +15,7 @@ import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/
 import { can } from '@/lib/permissions';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { getElectronAPI } from '@/lib/electron';
+import { buatBahanCari, buatPencari } from '@/lib/cariTransaksi';
 import { buatRiwayatUraian, cariSaranUraian, tandaiCocok, tebakKode, type SaranUraian } from '@/lib/saranUraian';
 import { printWithPageSetup } from '@/lib/print';
 import { YearLockedBanner } from '@/components/YearLockedBanner';
@@ -105,6 +106,8 @@ function TeksCocok({ teks, ketikan }: { teks: string; ketikan: string }) {
     </>
   );
 }
+
+const BATAS_HASIL_CARI = 200;
 
 const initialForm = {
   tanggal: toDateInputValue(new Date()),
@@ -364,21 +367,55 @@ export function DoorscrieftInputPage() {
     return String(maxNo + 1);
   }, [doorscrieftTransaksis]);
 
-  // Filtered rows for active date + search
+  // Pencarian mencakup semua lembar tahun aktif. Khusus mode Pindah Lembar, hanya lembar aktif
+  // karena baris yang dicentang selalu berasal dari satu lembar.
+  const pencari = useMemo(() => buatPencari(debouncedSearch), [debouncedSearch]);
+  const cariSemuaLembar = Boolean(pencari) && !isMoveMode;
+  const adaPencarian = Boolean(pencari);
+  const bahanCari = useMemo(
+    () => (adaPencarian ? new Map(allRows.map((r) => [r.id, buatBahanCari(r)])) : null),
+    [adaPencarian, allRows]
+  );
+  const hasilCari = useMemo(() => {
+    if (!pencari || !bahanCari || !cariSemuaLembar) return [];
+    return dateGroups.flatMap(([, rows], lembarIndex) =>
+      rows.filter((r) => pencari(bahanCari.get(r.id)!)).map((row) => ({ row, lembarIndex }))
+    );
+  }, [pencari, bahanCari, cariSemuaLembar, dateGroups]);
+  const ringkasanCari = useMemo(() => ({
+    lembar: new Set(hasilCari.map((item) => item.lembarIndex)).size,
+    penerimaan: hasilCari.reduce((jumlah, { row }) => jumlah + Number(row.penerimaan || 0), 0),
+    pengeluaran: hasilCari.reduce((jumlah, { row }) => jumlah + Number(row.pengeluaran || 0), 0),
+  }), [hasilCari]);
+
   const filteredRows = useMemo(() => {
-    if (!dateGroups.length) return [];
     const rows = dateGroups[activeLembar]?.[1] ?? [];
-    const q = debouncedSearch.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) => {
-      return (
-        String(r.no).includes(q) ||
-        (r.uraian || '').toLowerCase().includes(q) ||
-        (r.kodeAnggaran || '').toLowerCase().includes(q) ||
-        (r.mataAnggaran || '').toLowerCase().includes(q)
-      );
-    });
-  }, [dateGroups, activeLembar, debouncedSearch]);
+    if (!pencari || !bahanCari) return rows;
+    return rows.filter((r) => pencari(bahanCari.get(r.id)!));
+  }, [dateGroups, activeLembar, pencari, bahanCari]);
+
+  const barisTampil = useMemo(
+    () => (cariSemuaLembar
+      ? hasilCari.slice(0, BATAS_HASIL_CARI)
+      : filteredRows.map((row) => ({ row, lembarIndex: activeLembar }))),
+    [cariSemuaLembar, hasilCari, filteredRows, activeLembar]
+  );
+
+  // Setelah hasil pencarian dibuka di lembarnya, gulir ke baris itu dan sorot sebentar.
+  const [barisDituju, setBarisDituju] = useState('');
+  useEffect(() => {
+    if (!barisDituju || cariSemuaLembar) return;
+    document.getElementById(`baris-${barisDituju}`)?.scrollIntoView({ block: 'center' });
+    const t = window.setTimeout(() => setBarisDituju(''), 2500);
+    return () => window.clearTimeout(t);
+  }, [barisDituju, cariSemuaLembar]);
+
+  // Memilih lembar berarti ingin melihat isi lembar itu, jadi pencarian ditutup.
+  const bukaLembar = (idx: number, barisId = '') => {
+    setSearch('');
+    setActiveLembar(Math.max(0, Math.min(dateGroups.length - 1, idx)));
+    setBarisDituju(barisId);
+  };
 
   // Hanya baris yang sedang tampil di lembar aktif yang bisa ikut dipindahkan.
   const selectedMoveIds = useMemo(() => {
@@ -1437,17 +1474,17 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     resetMoveMode();
   };
 
-  const goPrev = () => setActiveLembar((l) => Math.max(0, l - 1));
-  const goNext = () => setActiveLembar((l) => Math.min(dateGroups.length - 1, l + 1));
-  const goFirst = () => setActiveLembar(0);
-  const goLast = () => setActiveLembar(Math.max(0, dateGroups.length - 1));
+  const goPrev = () => bukaLembar(activeLembar - 1);
+  const goNext = () => bukaLembar(activeLembar + 1);
+  const goFirst = () => bukaLembar(0);
+  const goLast = () => bukaLembar(dateGroups.length - 1);
   const handleJumpLembar = (value: string) => {
     setJumpLembarValue(value);
     const trimmed = value.trim();
     if (!trimmed) return;
     const next = Number(trimmed);
     if (!Number.isFinite(next)) return;
-    setActiveLembar(Math.max(0, Math.min(dateGroups.length - 1, next - 1)));
+    bukaLembar(next - 1);
   };
 
   const compactLembarIndexes = useMemo(() => {
@@ -1486,6 +1523,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     pendingNewLembarIdRef.current = newLembarId;
 
     // Tampilkan lembar baru di navigasi & beri notice bahwa lembar ditambahkan.
+    setSearch('');
     setActiveLembar(dateGroups.length);
     toast.success(`Lembar baru ditambahkan: ${newLabel}.`, {
       description: 'Lembar kosong ini siap diisi, atau dihapus lewat tombol titik tiga di sebelah nomornya.',
@@ -1555,11 +1593,24 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
           <div className='relative min-w-[260px] flex-1'>
             <Search className='absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400' />
             <Input
-              placeholder='Cari No, Uraian, atau Kode Anggaran...'
+              placeholder={isMoveMode ? 'Cari di lembar ini...' : 'Cari di semua lembar: uraian, kode, nominal, atau tanggal...'}
+              aria-label='Cari transaksi'
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className='pl-10'
+              onKeyDown={(e) => { if (e.key === 'Escape') setSearch(''); }}
+              className='pl-10 pr-10'
             />
+            {search && (
+              <button
+                type='button'
+                aria-label='Hapus pencarian'
+                title='Hapus pencarian'
+                onClick={() => setSearch('')}
+                className='absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
+              >
+                <X className='h-4 w-4' />
+              </button>
+            )}
           </div>
           <Button variant='outline' size='sm' onClick={handleAddLembarLanjutan} disabled={isYearLocked || !canInput}>
             <Plus className='mr-1 h-3.5 w-3.5' /> Lembar
@@ -1606,7 +1657,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
               <Button variant='outline' size='sm' onClick={handleExportExcel}>
                 <Download className='mr-1 h-3.5 w-3.5' /> Export Excel
               </Button>
-              <Button variant='outline' size='sm' onClick={() => setIsPrintDialogOpen(true)}>
+              <Button variant='outline' size='sm' onClick={() => { setSearch(''); setIsPrintDialogOpen(true); }}>
                 <Printer className='mr-1 h-3.5 w-3.5' /> Print
               </Button>
             </div>
@@ -1624,7 +1675,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                       className={`h-8 min-w-10 rounded-md px-2 text-sm font-medium transition-colors ${
                         idx === activeLembar ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
                       }`}
-                      onClick={() => setActiveLembar(idx)}
+                      onClick={() => bukaLembar(idx)}
                       onContextMenu={(e) => handleLembarRightClick(e, idx)}
                       title={label}
                     >
@@ -1939,8 +1990,14 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
       <Card>
         <CardHeader className='pb-3'>
           <CardTitle className='text-blue-700'>
-            {sheetLabel || `Belum ada data untuk tahun ${tahunAktif}`}
+            {cariSemuaLembar ? `Hasil pencarian "${debouncedSearch.trim()}"` : sheetLabel || `Belum ada data untuk tahun ${tahunAktif}`}
           </CardTitle>
+          {cariSemuaLembar && hasilCari.length > 0 && (
+            <p className='text-sm text-slate-600 dark:text-slate-300'>
+              {hasilCari.length} data di {ringkasanCari.lembar} lembar, tahun {tahunAktif}. Klik nomor lembar untuk membukanya.
+              {hasilCari.length > BATAS_HASIL_CARI ? ` Yang tampil ${BATAS_HASIL_CARI} data pertama; tambah kata kunci supaya lebih sempit.` : ''}
+            </p>
+          )}
         </CardHeader>
         <CardContent>
           <div className='overflow-x-auto'>
@@ -1959,6 +2016,9 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                     )}
                     No
                   </th>
+                  {cariSemuaLembar && (
+                    <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-20 dark:text-white'>Lembar</th>
+                  )}
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-36 dark:text-white'>Tanggal</th>
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-left font-semibold text-xs dark:text-white'>Uraian</th>
                   <th className='px-3 py-2 border border-slate-300 dark:border-slate-600 text-center font-semibold text-xs w-32 dark:text-white'>Kode Anggaran</th>
@@ -1969,7 +2029,19 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                 </tr>
               </thead>
               <tbody className='dark:text-slate-200'>
-                {filteredRows.length === 0 ? (
+                {adaPencarian && barisTampil.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className='py-4'>
+                      <AppStateMessage
+                        tone='search'
+                        title={cariSemuaLembar ? `Tidak ditemukan di semua lembar tahun ${tahunAktif}` : 'Tidak ditemukan di lembar ini'}
+                        detail='Coba kata yang lebih pendek, sebagian kode, atau nominalnya.'
+                        actionLabel='Hapus Pencarian'
+                        onAction={() => setSearch('')}
+                      />
+                    </td>
+                  </tr>
+                ) : barisTampil.length === 0 ? (
                   <tr>
                     <td colSpan={8} className='py-4'>
                       <AppStateMessage
@@ -1983,8 +2055,12 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                   </tr>
                 ) : (
                   <>
-                    {filteredRows.map((r, idx) => (
-                      <tr key={r.id} className='border-b hover:bg-slate-50 dark:hover:bg-slate-700 dark:border-slate-700'>
+                    {barisTampil.map(({ row: r, lembarIndex }, idx) => (
+                      <tr
+                        key={r.id}
+                        id={`baris-${r.id}`}
+                        className={`border-b transition-colors dark:border-slate-700 ${r.id === barisDituju ? 'bg-amber-100 dark:bg-amber-900/40' : 'hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                      >
                         <td className='px-3 py-2 border-r dark:border-slate-600 font-mono text-xs text-slate-500 dark:text-slate-400 w-16 text-center'>
                           {isMoveMode && (
                             <input
@@ -1995,8 +2071,21 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                               onChange={() => toggleMoveRow(r.id)}
                             />
                           )}
-                          {r.no || idx + 1}
+                          {r.no || (cariSemuaLembar ? '-' : idx + 1)}
                         </td>
+                        {cariSemuaLembar && (
+                          <td className='px-3 py-2 border-r dark:border-slate-600 text-center w-20'>
+                            <button
+                              type='button'
+                              onClick={() => bukaLembar(lembarIndex, r.id)}
+                              title={`Buka data ini di Lembar ${lembarIndex + 1}`}
+                              aria-label={`Buka di Lembar ${lembarIndex + 1}`}
+                              className='min-w-10 rounded-md border border-blue-200 px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/50'
+                            >
+                              {lembarIndex + 1}
+                            </button>
+                          </td>
+                        )}
                         <td className='px-3 py-2 border-r dark:border-slate-600 whitespace-nowrap w-36 text-xs text-center'>
                           {formatDateDisplay(r.tanggal)}
                         </td>
@@ -2072,6 +2161,21 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                       </tr>
                     ))}
 
+                    {cariSemuaLembar ? (
+                      <tr className='bg-slate-50 dark:bg-slate-700 dark:text-white'>
+                        <td colSpan={5} className='px-3 py-2 border-r dark:border-slate-600 text-right font-bold text-xs'>
+                          JUMLAH HASIL PENCARIAN ({hasilCari.length} data)
+                        </td>
+                        <td className='px-3 py-2 border-r dark:border-slate-600 text-right font-bold text-green-700 dark:text-green-400 text-xs'>
+                          {formatCurrency(ringkasanCari.penerimaan)}
+                        </td>
+                        <td className='px-3 py-2 border-r dark:border-slate-600 text-right font-bold text-red-700 dark:text-red-400 text-xs'>
+                          {formatCurrency(ringkasanCari.pengeluaran)}
+                        </td>
+                        <td colSpan={2}></td>
+                      </tr>
+                    ) : (
+                    <>
                     {/* Summary rows - matching Excel formula pattern */}
                     <tr className='bg-slate-50 dark:bg-slate-700 dark:text-white'>
                       <td colSpan={4} className='px-3 py-1.5 border-r dark:border-slate-600 text-right font-bold text-xs'>
@@ -2129,6 +2233,8 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                       <td className='px-3 py-2 print-hidden'></td>
                       <td className='px-3 py-2 print-hidden'></td>
                     </tr>
+                    </>
+                    )}
                   </>
                 )}
               </tbody>

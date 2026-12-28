@@ -104,6 +104,7 @@ const helpTopics: HelpTopic[] = [
       'Pilih saran kalau mau memakai uraian itu. Kalau diketik sendiri lalu Enter, uraian tetap dan hanya kode serta mata anggaran yang diisi otomatis.',
       'Masukkan nominal penerimaan atau pengeluaran sesuai posisi transaksi.',
       'Cek kembali baris bertanda masalah sebelum menyimpan atau export.',
+      'Kolom pencarian mencari di semua lembar tahun aktif: uraian, kode, nominal, atau tanggal seperti "25 maret". Klik nomor lembar untuk membukanya.',
     ],
   },
   {

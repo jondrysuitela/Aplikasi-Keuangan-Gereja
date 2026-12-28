@@ -23,6 +23,7 @@ export const releaseNotes: ReleaseNote[] = [
       'Nama menu berubah: Doorscrieft jadi Buku Kas, Dianggarkan jadi Susun Anggaran, Batang Tubuh jadi Anggaran vs Realisasi, Rekonsiliasi jadi Ringkasan Saldo, dan Rekon Klasis jadi Laporan ke Klasis.',
       'Halaman Perbulan dan Komponen digabung di Rincian Transaksi, Pengaturan dibagi jadi tab, dan aksi berisiko dipindah ke tombol Lainnya.',
       'Saran uraian Buku Kas tahan salah ketik. Uraian yang diketik sendiri tidak diganti; hanya kode dan mata anggaran yang terisi otomatis.',
+      'Pencarian Buku Kas mencakup semua lembar tahun aktif, termasuk nominal dan tanggal. Klik nomor lembar untuk membuka datanya.',
     ],
     checks: [
       'Lint dan typecheck frontend hijau.',
