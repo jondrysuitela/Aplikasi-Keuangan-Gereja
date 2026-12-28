@@ -10,6 +10,24 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.2',
+    date: '2026-12-28',
+    label: 'Pindah Lembar Doorscrieft',
+    stability: 'patch',
+    summary: 'Data yang salah lembar di Doorscrieft bisa dipindahkan ke lembar lain, dan nomor lembar tidak lagi bergeser saat ada lembar kosong.',
+    highlights: [
+      'Toggle Pindah Lembar: centang data yang salah lembar, pilih lembar tujuan, lalu pindahkan.',
+      'Lembar kosong ikut tersimpan di project dan tetap di posisinya.',
+      'Hapus lembar hanya menghapus data tahun aktif, dan Undo ikut memulihkan lembarnya.',
+      'Halaman Input Data dihapus; input dan edit transaksi dilakukan di Doorscrieft.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test export hijau.',
+      'Build frontend hijau.',
+    ],
+  },
+  {
     version: '1.8.1',
     date: '2026-09-25',
     label: 'Laporan Semester Tanpa Saldo',
