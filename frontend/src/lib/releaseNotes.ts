@@ -10,6 +10,28 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.9',
+    date: '2026-12-29',
+    label: 'Import dan Export Mengikuti Excel',
+    stability: 'patch',
+    summary: 'Data setahun dan rancangan anggaran bisa diimport dari Excel, dan hasil export mengikuti susunan file aslinya.',
+    highlights: [
+      'Import Workbook Setahun: Buku Kas dan anggaran masuk sekaligus dari file Aplikasi Keuangan, lengkap dengan pencocokan total.',
+      'Import Rancangan di Susun Anggaran membaca program dan rincian, dan hasilnya langsung tampil di Batang Tubuh.',
+      'Export RAPB menulis satu baris per program dan rincian, dan filenya bisa diimport lagi.',
+      'Export Data Keuangan berisi semua sheet seperti workbook aslinya, lengkap dengan rumus.',
+      'Buku Kas dicetak satu halaman F4 landscape untuk tiap lembar.',
+      'Susun Anggaran lebih mudah dibaca: rincian memakai tabel, dan realisasi tahun lalu tampil sebagai patokan.',
+      'Komponen Pendapatan dan Komponen Pengeluaran memberi warna merah untuk kurang dan hijau untuk lebih.',
+      'Nominal seperti 500.000 di file CSV tidak lagi terbaca 500.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test import, export, cetak per lembar, dan perhitungan hijau.',
+      'Build frontend hijau.',
+    ],
+  },
+  {
     version: '1.8.8',
     date: '2026-12-29',
     label: 'Sisa Tahun Lalu Otomatis',
