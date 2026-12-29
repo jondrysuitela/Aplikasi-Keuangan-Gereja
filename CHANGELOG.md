@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.8.10](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.9...v1.8.10) (2026-12-29)
+
+
+### Fitur
+
+* sisipkan lembar Buku Kas dan sambung lembar lebih dari 25 baris saat export ([2e32f6b](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/2e32f6b3160eaa442fa26d318b191c2389d79992))
+
+
+### Dokumentasi
+
+* tambah release notes v1.8.10 ([ce2c538](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/ce2c5389b4ac3a89ea9fefff757d813a63b6fe07))
+
 ### [1.8.9](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.8...v1.8.9) (2026-12-29)
 
 
