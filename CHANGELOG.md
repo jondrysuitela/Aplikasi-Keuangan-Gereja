@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.8.9](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.8...v1.8.9) (2026-12-29)
+
+
+### Fitur
+
+* import workbook setahun dan rancangan anggaran, export mengikuti workbook asli ([55774d8](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/55774d8bc13968e5f36241a16070be192290ea62))
+
+
+### Dokumentasi
+
+* tambah release notes v1.8.9 ([25912f8](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/commit/25912f87c91a62e6cec48126cbd8919b282b0d99))
+
 ### [1.8.8](https://github.com/jondrysuitela/Aplikasi-Keuangan-Gereja/compare/v1.8.7...v1.8.8) (2026-12-29)
 
 
