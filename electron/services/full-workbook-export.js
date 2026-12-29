@@ -172,7 +172,8 @@ class FullWorkbookExportService {
       const r = startRow + index;
       const excelRow = ws.getRow(r);
       excelRow.getCell(1).value = { formula: `E${r}&COUNTIFS($E$2:E${r},E${r})` };
-      excelRow.getCell(2).value = row.no || index + 1;
+      // Sisa tahun lalu yang masuk otomatis memang tanpa nomor.
+      excelRow.getCell(2).value = row.no || (String(row.id || '').startsWith('sisa-lebih-') ? null : index + 1);
       excelRow.getCell(3).value = row.tanggal;
       excelRow.getCell(4).value = row.uraian || '';
       excelRow.getCell(5).value = row.kodeAnggaran || '';

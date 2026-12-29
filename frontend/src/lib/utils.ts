@@ -63,8 +63,9 @@ export function getLatestFilledMonth<T extends { tanggal: Date | string | number
 
 export function getYearOptions(activeYear: number, dataYears: number[] = []): number[] {
   const currentYear = new Date().getFullYear();
-  const startYear = currentYear - 5;
-  const endYear = currentYear + 10;
+  // Mengikuti tahun yang dipilih, jadi daftarnya selalu berlanjut.
+  const startYear = Math.min(currentYear, activeYear) - 5;
+  const endYear = Math.max(currentYear, activeYear) + 10;
   const years = new Set<number>([activeYear, ...dataYears]);
 
   for (let year = startYear; year <= endYear; year++) {

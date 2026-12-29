@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { bacaRekonKlasis, bacaRekonLama, rekonKosong, type RekonKlasisData } from '@/lib/rekonKlasis';
 import type { User, UserAccount, KategoriPendapatan, KategoriBelanja, SubSeksi, Pemasukan, Pengeluaran, RealisasiAnggaran, KodeAnggaranItem, DoorscrieftRowInput, BatangTubuhDetailRow, BatangTubuhItem, BatangTubuhProgram, AuditLog } from '@/types';
 import { generateId } from '@/lib/utils';
+import { sinkronSisaLebih } from '@/lib/sisaLebih';
 import { getRowLembarId, registerLembars, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
 
 type OrganizationLevel = 'klasis' | 'jemaat';
@@ -1320,5 +1321,21 @@ useStore.subscribe((state) => {
     useStore.setState({ hasUnsavedChanges: true });
   }
 });
+
+// Sisa tahun lalu selalu mengikuti Buku Kas. Didaftarkan paling akhir supaya pelanggan lain
+// menerima keadaan terbaru, dan tidak dianggap sebagai perubahan oleh pengguna.
+let sumberSisaLebih: unknown[] = [];
+function perbaruiSisaLebih() {
+  const state = useStore.getState();
+  const sumber = [state.doorscrieftTransaksis, state.doorscrieftLembars, state.kodeAnggarans, state.batangTubuhAnggaranByYear, state.batangTubuhProgramByYear, state.lockedYears, state.tahunAktif];
+  if (sumber.every((item, index) => item === sumberSisaLebih[index])) return;
+  sumberSisaLebih = sumber;
+  const patch = sinkronSisaLebih(state);
+  if (!patch) return;
+  dirtySignature = buildDirtySignature({ ...state, ...patch });
+  useStore.setState(patch);
+}
+useStore.subscribe(perbaruiSisaLebih);
+perbaruiSisaLebih();
 
 

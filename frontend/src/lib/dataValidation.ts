@@ -1,4 +1,5 @@
 import type { DoorscrieftRowInput, KodeAnggaranItem } from '@/types';
+import { isBarisSisaLebih } from './sisaLebih';
 
 export type DataValidationIssue = {
   id: string;
@@ -41,7 +42,7 @@ export function getDoorscrieftValidationIssues(
         detail: 'Ada transaksi dengan tanggal yang tidak bisa dibaca.',
         rowId: row.id,
       });
-    } else if (date.getFullYear() !== tahunAktif) {
+    } else if (date.getFullYear() !== tahunAktif && !isBarisSisaLebih(row)) {
       issues.push({
         id: `${id}-tahun-lain`,
         level: 'warning',

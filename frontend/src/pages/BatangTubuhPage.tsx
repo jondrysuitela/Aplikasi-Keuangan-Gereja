@@ -18,6 +18,8 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAdminConfirm } from '@/components/ui/admin-confirm-dialog';
 import { ReportPrintButton, ReportPrintDocument } from '@/components/print/ReportPrint';
 import { YearLockedBanner } from '@/components/YearLockedBanner';
+import { BarisKodeTersembunyi, RingkasanCari, SorotKata } from '@/components/PencarianAnggaran';
+import { usePencarianAnggaran } from '@/lib/usePencarianAnggaran';
 import { AppStateMessage } from '@/components/AppStateMessage';
 
 type BatangTubuhImportRow = { kode: string; nama: string; program?: string; keterangan?: string; jumlah?: number; dianggarkan: number; raw?: unknown };
@@ -206,10 +208,7 @@ export function BatangTubuhPage() {
   const isYearLocked = lockedYears.includes(tahunAktif);
   const confirm = useConfirm();
   const adminConfirm = useAdminConfirm();
-  const [search, setSearch] = useState('');
   const [jenis, setJenis] = useState<'pendapatan' | 'pengeluaran'>('pendapatan');
-  const [expandedKode, setExpandedKode] = useState<string | null>(null);
-  const [expandedProgramKode, setExpandedProgramKode] = useState<string | null>(null);
   const [showDianggarkan, setShowDianggarkan] = useState(true);
   const [showRealisasi, setShowRealisasi] = useState(true);
   // Template preview modal state
@@ -589,19 +588,11 @@ export function BatangTubuhPage() {
     }
   };
 
-  const filtered = activeBatangTubuhs.filter(
-    (bt) => {
-      const isPendapatan = !isPengeluaranKode(bt.kode);
-      if (jenis === 'pendapatan' && !isPendapatan) return false;
-      if (jenis === 'pengeluaran' && isPendapatan) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        return bt.nama.toLowerCase().includes(q) || bt.kode.toLowerCase().includes(q) || (bt.subSeksiNama || '').toLowerCase().includes(q) ||
-          (bt.detailRows || []).some((r) => r.kode.toLowerCase().includes(q) || r.nama.toLowerCase().includes(q));
-      }
-      return true;
-    }
-  );
+  const {
+    search, setSearch, mencari, pola, filtered, jumlah: jumlahHasil, jumlahSebelah,
+    kelompokTerbuka, balikKelompok, rincianTerbuka, balikRincian, barisTampil, tampilkanSemua,
+  } = usePencarianAnggaran(activeBatangTubuhs, batangTubuhProgramByYear[String(tahunAktif)], jenis);
+  const pindahJenis = () => setJenis(jenis === 'pendapatan' ? 'pengeluaran' : 'pendapatan');
 
   // Hitung realisasi per detail row dari doorscrieftTransaksis (DOORSCRIEFT)
   const hitungRealisasi = useMemo(() => {
@@ -1221,7 +1212,7 @@ export function BatangTubuhPage() {
             </div>
             <div className="relative w-full lg:max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <Input className="pl-10" placeholder="Cari kode, nama, atau Sub Seksi..." value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input className="pl-10" placeholder="Cari kode, mata anggaran, program, atau jumlah..." value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
           </div>
           <div className="grid gap-3 xl:grid-cols-[auto_1fr]">
@@ -1252,6 +1243,7 @@ export function BatangTubuhPage() {
           </div>
         </CardHeader>
         <CardContent>
+          {mencari && <RingkasanCari jenis={jenis} jumlah={jumlahHasil} jumlahSebelah={jumlahSebelah} onPindah={pindahJenis} />}
           {/* Table with expandable Batang Tubuh rows */}
           <div className="overflow-auto max-h-[70vh]">
             <table className="w-full text-sm">
@@ -1279,7 +1271,9 @@ export function BatangTubuhPage() {
                     </td>
                   </tr>
                 ) : filtered.map((bt) => {
-                  const isExpanded = expandedKode === bt.kode;
+                  const isExpanded = kelompokTerbuka(bt.kode);
+                  const rows = isExpanded ? barisTampil(bt) : [];
+                  const tersembunyi = isExpanded ? (bt.detailRows || []).length - rows.length : 0;
                   const t = btTotals[bt.kode];
                   return (
                     <React.Fragment key={bt.kode}>
@@ -1287,23 +1281,23 @@ export function BatangTubuhPage() {
                       <tr
                         key={bt.kode}
                         className="border-b dark:border-slate-700 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
-                        onClick={() => setExpandedKode(isExpanded ? null : bt.kode)}
+                        onClick={() => balikKelompok(bt.kode)}
                       >
                         <td className="px-4 py-2">
                           {isExpanded ? <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
                         </td>
                         <td className="px-4 py-2">
-                          <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{bt.kode}</span>
+                          <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200"><SorotKata teks={bt.kode} pola={pola} /></span>
                         </td>
                         <td className="px-4 py-2">
-                          <span className="font-semibold text-slate-900 dark:text-white">{bt.nama}</span>
+                          <span className="font-semibold text-slate-900 dark:text-white"><SorotKata teks={bt.nama} pola={pola} /></span>
                           {bt.subSeksiNama && bt.subSeksiNama.toLowerCase() !== jenis && (
-                            <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{bt.subSeksiNama}</span>
+                            <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400"><SorotKata teks={bt.subSeksiNama} pola={pola} /></span>
                           )}
                         </td>
                         {showDianggarkan && (
                           <td className="px-4 py-2 whitespace-nowrap text-right font-mono font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-900/20 border-l border-blue-100 dark:border-blue-900">
-                            {t.dianggarkan > 0 ? formatCurrency(t.dianggarkan) : '—'}
+                            {t.dianggarkan > 0 ? <SorotKata teks={formatCurrency(t.dianggarkan)} pola={pola} /> : '—'}
                           </td>
                         )}
                         {showRealisasi && (
@@ -1319,30 +1313,30 @@ export function BatangTubuhPage() {
                         <td className="sticky right-0 z-10 px-4 py-2 bg-slate-50/50 dark:bg-slate-800/30"></td>
                       </tr>
                       {/* Child rows - detailRows */}
-                      {isExpanded && bt.detailRows.map((dr) => {
+                      {rows.map((dr) => {
                         const drRealisasi = Number(hitungRealisasi[dr.kode] || 0);
                         const drSelisih = drRealisasi - (Number(dr.dianggarkan) || 0);
                         const programs = getProgramsForKode(dr.kode);
                         const programCount = programs.length;
-                        const isProgramExpanded = expandedProgramKode === dr.kode;
+                        const isProgramExpanded = rincianTerbuka(dr.kode, bt.kode);
                         return (
                           <React.Fragment key={dr.kode}>
                             <tr className="border-b border-slate-200 dark:border-slate-700/40 last:border-0 bg-slate-50/50 dark:bg-slate-800/30">
                               <td className="px-4 py-2"></td>
-                              <td className="px-4 py-2 pl-8 font-mono text-xs dark:text-slate-200">{dr.kode}</td>
+                              <td className="px-4 py-2 pl-8 font-mono text-xs dark:text-slate-200"><SorotKata teks={dr.kode} pola={pola} /></td>
                               <td className="px-4 py-2 text-sm dark:text-slate-200">
-                                <div>{dr.nama}</div>
+                                <div><SorotKata teks={dr.nama} pola={pola} /></div>
                                 {programCount > 0 && (
                                   <TombolRincianProgram
                                     programs={programs}
                                     terbuka={isProgramExpanded}
-                                    onToggle={() => setExpandedProgramKode(isProgramExpanded ? null : dr.kode)}
+                                    onToggle={() => balikRincian(dr.kode, bt.kode)}
                                   />
                                 )}
                               </td>
                               {showDianggarkan && (
                                 <td className="px-4 py-2 whitespace-nowrap text-right font-mono text-blue-600 dark:text-blue-400 bg-blue-50/80 dark:bg-blue-900/20 border-l border-blue-100 dark:border-blue-900">
-                                  <span className="inline-block">{dr.dianggarkan > 0 ? formatCurrency(dr.dianggarkan) : '—'}</span>
+                                  <span className="inline-block">{dr.dianggarkan > 0 ? <SorotKata teks={formatCurrency(dr.dianggarkan)} pola={pola} /> : '—'}</span>
                                 </td>
                               )}
                               {showRealisasi && (
@@ -1361,6 +1355,7 @@ export function BatangTubuhPage() {
                             {isProgramExpanded && programCount > 0 && (
                               <BarisRincianProgram
                                 programs={programs}
+                                pola={pola}
                                 tampilkanKolomJumlah={showDianggarkan}
                                 kolomSesudah={(showRealisasi ? 1 : 0) + (showDianggarkan && showRealisasi ? 1 : 0) + 1}
                                 kelasJumlah='border-l border-blue-100 bg-blue-50/80 dark:border-blue-900 dark:bg-blue-900/20'
@@ -1369,6 +1364,7 @@ export function BatangTubuhPage() {
                           </React.Fragment>
                         );
                       })}
+                      {tersembunyi > 0 && <BarisKodeTersembunyi jumlah={tersembunyi} colSpan={4 + (showDianggarkan ? 1 : 0) + (showRealisasi ? 1 : 0) + (showDianggarkan && showRealisasi ? 1 : 0)} onTampilkan={() => tampilkanSemua(bt.kode)} />}
                     </React.Fragment>
                   );
                 })}

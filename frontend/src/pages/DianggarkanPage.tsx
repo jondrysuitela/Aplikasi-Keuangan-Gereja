@@ -12,6 +12,9 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { BarisRincianProgram, TombolRincianProgram } from '@/components/RincianProgram';
+import { BarisKodeTersembunyi, RingkasanCari, SorotKata } from '@/components/PencarianAnggaran';
+import { hitungSisaLebih } from '@/lib/sisaLebih';
+import { usePencarianAnggaran } from '@/lib/usePencarianAnggaran';
 import { AppStateMessage } from '@/components/AppStateMessage';
 import { YearLockedBanner } from '@/components/YearLockedBanner';
 import { toast } from 'sonner';
@@ -61,6 +64,8 @@ export function DianggarkanPage() {
     batangTubuhAnggaranByYear,
     batangTubuhProgramByYear,
     doorscrieftTransaksis,
+    doorscrieftLembars,
+    kodeAnggarans,
     setBatangTubuhProgramsForKode,
     kopGereja,
     kopKlas,
@@ -70,9 +75,6 @@ export function DianggarkanPage() {
   const confirm = useConfirm();
   const isYearLocked = lockedYears.includes(tahunAktif);
   const [jenis, setJenis] = useState<'pendapatan' | 'pengeluaran'>('pendapatan');
-  const [search, setSearch] = useState('');
-  const [expandedKode, setExpandedKode] = useState<string | null>(null);
-  const [expandedProgramKode, setExpandedProgramKode] = useState<string | null>(null);
   const [programDialogRow, setProgramDialogRow] = useState<BatangTubuhDetailRow | null>(null);
   const [programDraft, setProgramDraft] = useState<BatangTubuhProgram[]>([]);
   const [jumlahDraftByRincian, setJumlahDraftByRincian] = useState<Record<string, string>>({});
@@ -94,21 +96,11 @@ export function DianggarkanPage() {
     [batangTubuhs, batangTubuhAnggaranByYear, batangTubuhProgramByYear, tahunAktif],
   );
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return activeBatangTubuhs.filter((group) => {
-      const isPengeluaran = isPengeluaranKode(group.kode);
-      if (jenis === 'pendapatan' && isPengeluaran) return false;
-      if (jenis === 'pengeluaran' && !isPengeluaran) return false;
-      if (!q) return true;
-      return (
-        group.kode.toLowerCase().includes(q) ||
-        group.nama.toLowerCase().includes(q) ||
-        String(group.subSeksiNama || '').toLowerCase().includes(q) ||
-        (group.detailRows || []).some((row) => row.kode.toLowerCase().includes(q) || row.nama.toLowerCase().includes(q))
-      );
-    });
-  }, [activeBatangTubuhs, jenis, search]);
+  const {
+    search, setSearch, mencari, pola, filtered, jumlah: jumlahHasil, jumlahSebelah,
+    kelompokTerbuka, balikKelompok, rincianTerbuka, balikRincian, bukaRincian, barisTampil, tampilkanSemua,
+  } = usePencarianAnggaran(activeBatangTubuhs, batangTubuhProgramByYear[String(tahunAktif)], jenis);
+  const pindahJenis = () => setJenis(jenis === 'pendapatan' ? 'pengeluaran' : 'pendapatan');
 
   const summary = useMemo(() => {
     let detailRows = 0;
@@ -128,6 +120,11 @@ export function DianggarkanPage() {
     const completionPct = detailRows > 0 ? Math.round((filledRows / detailRows) * 100) : 0;
     return { detailRows, filledRows, total, completionPct };
   }, [activeBatangTubuhs, jenis]);
+
+  const sisaLebih = useMemo(
+    () => hitungSisaLebih({ doorscrieftTransaksis, doorscrieftLembars, kodeAnggarans, batangTubuhAnggaranByYear, batangTubuhProgramByYear, lockedYears, tahunAktif }).get(tahunAktif),
+    [doorscrieftTransaksis, doorscrieftLembars, kodeAnggarans, batangTubuhAnggaranByYear, batangTubuhProgramByYear, lockedYears, tahunAktif],
+  );
 
   const getProgramsForKode = (kode: string) => batangTubuhProgramByYear[String(tahunAktif)]?.[kode] || [];
 
@@ -318,7 +315,7 @@ export function DianggarkanPage() {
         description: `${programDialogRow.kode} - ${formatCurrency(totalProgramDraft)}`,
       });
       // Langsung perlihatkan hasil yang baru disimpan.
-      setExpandedProgramKode(programDialogRow.kode);
+      bukaRincian(programDialogRow.kode);
       closeProgramDialog();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Gagal menyimpan data dianggarkan.');
@@ -510,7 +507,7 @@ export function DianggarkanPage() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div className="relative w-full lg:w-96">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <Input className="pl-10" placeholder="Cari kode, mata anggaran, atau kelompok..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                  <Input className="pl-10" placeholder="Cari kode, mata anggaran, program, atau jumlah..." value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
                 <Button variant="outline" onClick={handleExportDianggarkan}>
                   <Download className="mr-2 h-4 w-4" /> Export RAPB
@@ -519,6 +516,7 @@ export function DianggarkanPage() {
             </div>
           </CardHeader>
           <CardContent className="p-0">
+            {mencari && <RingkasanCari jenis={jenis} jumlah={jumlahHasil} jumlahSebelah={jumlahSebelah} onPindah={pindahJenis} />}
             <div className="overflow-auto max-h-[70vh]">
               <table className="w-full text-sm">
                 <thead>
@@ -538,32 +536,35 @@ export function DianggarkanPage() {
                       </td>
                     </tr>
                   ) : filtered.map((group) => {
-                    const isExpanded = expandedKode === group.kode;
+                    const isExpanded = kelompokTerbuka(group.kode);
+                    const rows = isExpanded ? barisTampil(group) : [];
+                    const tersembunyi = isExpanded ? (group.detailRows || []).length - rows.length : 0;
                     const groupTotal = (group.detailRows || []).reduce((sum, row) => sum + Number(row.dianggarkan || 0), 0);
                     return (
                       <Fragment key={group.kode}>
                         <tr
                           className={`cursor-pointer border-b transition dark:border-slate-700 ${isExpanded ? 'bg-blue-50/70 dark:bg-blue-950/20' : 'bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800'}`}
-                          onClick={() => setExpandedKode(isExpanded ? null : group.kode)}
+                          onClick={() => balikKelompok(group.kode)}
                         >
                           <td className="border-l-4 border-blue-500 px-4 py-3">{isExpanded ? <ChevronDown className="h-4 w-4 text-blue-700 dark:text-blue-300" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}</td>
-                          <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{group.kode}</td>
+                          <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200"><SorotKata teks={group.kode} pola={pola} /></td>
                           <td className="px-4 py-3">
-                            <p className="font-semibold text-slate-900 dark:text-white">{group.nama}</p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">{group.subSeksiNama}</p>
+                            <p className="font-semibold text-slate-900 dark:text-white"><SorotKata teks={group.nama} pola={pola} /></p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400"><SorotKata teks={group.subSeksiNama || ''} pola={pola} /></p>
                           </td>
                           <td className="px-4 py-3 text-right">
                             <span className="inline-flex rounded-md bg-blue-100 px-2.5 py-1 font-mono font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-                              {groupTotal > 0 ? formatCurrency(groupTotal) : '-'}
+                              {groupTotal > 0 ? <SorotKata teks={formatCurrency(groupTotal)} pola={pola} /> : '-'}
                             </span>
                           </td>
                           <td></td>
                         </tr>
-                        {isExpanded && (group.detailRows || []).map((row) => {
+                        {rows.map((row) => {
                           const programs = getProgramsForKode(row.kode);
+                          const otomatis = sisaLebih?.kode === row.kode ? sisaLebih : null;
                           const hasBudget = Number(row.dianggarkan || 0) > 0;
-                          const isProgramExpanded = expandedProgramKode === row.kode;
-                          const toggleRincian = () => setExpandedProgramKode(isProgramExpanded ? null : row.kode);
+                          const isProgramExpanded = rincianTerbuka(row.kode, group.kode);
+                          const toggleRincian = () => balikRincian(row.kode, group.kode);
                           return (
                             <Fragment key={row.kode}>
                               <tr
@@ -571,28 +572,37 @@ export function DianggarkanPage() {
                                 onClick={programs.length > 0 ? toggleRincian : undefined}
                               >
                                 <td></td>
-                                <td className="px-4 py-3 pl-8 font-mono text-xs text-slate-600 dark:text-slate-300">{row.kode}</td>
+                                <td className="px-4 py-3 pl-8 font-mono text-xs text-slate-600 dark:text-slate-300"><SorotKata teks={row.kode} pola={pola} /></td>
                                 <td className="px-4 py-3">
-                                  <p className="font-medium text-slate-800 dark:text-slate-100">{row.nama}</p>
-                                  {programs.length > 0 ? (
+                                  <p className="font-medium text-slate-800 dark:text-slate-100"><SorotKata teks={row.nama} pola={pola} /></p>
+                                  {otomatis ? (
+                                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                      {otomatis.sisa < 0
+                                        ? `Buku Kas ${otomatis.tahunLalu} minus ${formatCurrency(-otomatis.sisa)}, jadi tidak ada sisa yang masuk`
+                                        : `Otomatis dari sisa Buku Kas ${otomatis.tahunLalu}${otomatis.sementara ? ` (sementara, ${otomatis.tahunLalu} belum ditutup)` : ''}`}
+                                    </p>
+                                  ) : programs.length > 0 ? (
                                     <TombolRincianProgram programs={programs} terbuka={isProgramExpanded} onToggle={toggleRincian} />
                                   ) : (
                                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{hasBudget ? 'Belum dirinci per program' : 'Belum diisi'}</p>
                                   )}
                                 </td>
                                 <td className="px-4 py-3 text-right font-mono font-semibold text-blue-700 dark:text-blue-300">
-                                  {hasBudget ? formatCurrency(row.dianggarkan) : '-'}
+                                  {hasBudget ? <SorotKata teks={formatCurrency(row.dianggarkan)} pola={pola} /> : '-'}
                                 </td>
                                 <td className="px-4 py-3 text-center">
-                                  <Button size="sm" variant="outline" disabled={!canInput || isYearLocked} onClick={(event) => { event.stopPropagation(); openProgramDialog(row); }}>
-                                    <Pencil className="mr-2 h-3.5 w-3.5" /> Susun
-                                  </Button>
+                                  {otomatis ? <span className="text-xs text-slate-500 dark:text-slate-400">Otomatis</span> : (
+                                    <Button size="sm" variant="outline" disabled={!canInput || isYearLocked} onClick={(event) => { event.stopPropagation(); openProgramDialog(row); }}>
+                                      <Pencil className="mr-2 h-3.5 w-3.5" /> Susun
+                                    </Button>
+                                  )}
                                 </td>
                               </tr>
-                              {isProgramExpanded && programs.length > 0 && <BarisRincianProgram programs={programs} kolomSesudah={1} />}
+                              {isProgramExpanded && programs.length > 0 && <BarisRincianProgram programs={programs} kolomSesudah={1} pola={pola} />}
                             </Fragment>
                           );
                         })}
+                        {tersembunyi > 0 && <BarisKodeTersembunyi jumlah={tersembunyi} colSpan={5} onTampilkan={() => tampilkanSemua(group.kode)} />}
                       </Fragment>
                     );
                   })}

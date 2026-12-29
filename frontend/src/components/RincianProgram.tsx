@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { SorotKata } from '@/components/PencarianAnggaran';
 import { cn, formatCurrency } from '@/lib/utils';
 import type { BatangTubuhProgram } from '@/types';
 
@@ -38,6 +39,8 @@ type BarisRincianProps = {
   kolomSesudah: number;
   tampilkanKolomJumlah?: boolean;
   kelasJumlah?: string;
+  /** Kata yang sedang dicari, untuk diberi warna. */
+  pola?: RegExp | null;
 };
 
 /**
@@ -45,8 +48,8 @@ type BarisRincianProps = {
  * [panah] [kode] [mata anggaran] [dianggarkan] [kolom lain].
  * Tiap program menjadi satu blok: judul berlatar, rincian, lalu jarak ke program berikutnya.
  */
-export function BarisRincianProgram({ programs, kolomSesudah, tampilkanKolomJumlah = true, kelasJumlah }: BarisRincianProps) {
-  const jumlah = (nilai: number) => (nilai > 0 ? formatCurrency(nilai) : '-');
+export function BarisRincianProgram({ programs, kolomSesudah, tampilkanKolomJumlah = true, kelasJumlah, pola }: BarisRincianProps) {
+  const jumlah = (nilai: number) => (nilai > 0 ? <SorotKata teks={formatCurrency(nilai)} pola={pola} /> : '-');
   const latarJudul = 'border-y border-slate-200 bg-slate-100 dark:border-slate-600 dark:bg-slate-700/70';
   const garisRincian = 'border-b border-slate-200 dark:border-slate-700';
   const garisBlok = 'border-l-4 border-l-blue-500 dark:border-l-blue-400';
@@ -67,7 +70,7 @@ export function BarisRincianProgram({ programs, kolomSesudah, tampilkanKolomJuml
             <td className={cn('px-4 py-2', latarJudul, garisBlok)}>
               <div className='flex items-start gap-2 font-semibold text-slate-900 dark:text-white'>
                 <span className='flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 px-1 text-xs font-bold text-white' title={`Program ke-${index + 1}`}>{index + 1}</span>
-                <span>{program.namaProgram || 'Program Umum'}</span>
+                <span><SorotKata teks={program.namaProgram || 'Program Umum'} pola={pola} /></span>
                 {!tampilkanKolomJumlah && <span className='ml-auto whitespace-nowrap pl-3 font-mono'>{jumlah(totalProgram(program))}</span>}
               </div>
             </td>
@@ -84,7 +87,7 @@ export function BarisRincianProgram({ programs, kolomSesudah, tampilkanKolomJuml
               <td></td>
               <td className={cn('py-2 pl-11 pr-4 text-slate-600 dark:text-slate-300', garisRincian, garisBlok)}>
                 <div className='flex items-start gap-3'>
-                  <span>{rincian.keterangan || 'Tanpa keterangan'}</span>
+                  <span>{rincian.keterangan ? <SorotKata teks={rincian.keterangan} pola={pola} /> : 'Tanpa keterangan'}</span>
                   {!tampilkanKolomJumlah && <span className='ml-auto whitespace-nowrap font-mono'>{jumlah(Number(rincian.jumlah || 0))}</span>}
                 </div>
               </td>

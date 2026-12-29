@@ -19,6 +19,7 @@ import { roleLabel } from '@/lib/permissions';
 import { getElectronAPI } from '@/lib/electron';
 import { hapusRekonLama } from '@/lib/rekonKlasis';
 import { formatCurrency } from '@/lib/utils';
+import { kodeSisaLebih } from '@/lib/sisaLebih';
 import { buildBatangTubuhFromMasterKode, buildSubSeksiFromMasterKode } from '@/lib/masterKodeStructure';
 import type { UserAccount, UserRole } from '@/types';
 import { AppStateMessage } from '@/components/AppStateMessage';
@@ -371,7 +372,7 @@ export function PengaturanPage() {
 
     const lanjut = await confirm({
       title: `Tutup buku tahun ${tahunAktif}?`,
-      description: `Aplikasi akan membuat backup otomatis, mengunci tahun ${tahunAktif}, dan saldo akhir tercatat ${formatCurrency(closeBookBalance)}.`,
+      description: `Aplikasi akan membuat backup otomatis, mengunci tahun ${tahunAktif}, dan mencatat saldo akhir ${formatCurrency(closeBookBalance)}. ${closeBookBalance > 0 ? `Sisa ini otomatis menjadi Sisa Lebih tahun ${nextYear}.` : `Tidak ada sisa yang masuk ke tahun ${nextYear}.`}`,
       confirmText: openNextYear ? `Tutup & Buka ${nextYear}` : 'Tutup Buku',
       tone: 'warning',
     });
@@ -391,7 +392,10 @@ export function PengaturanPage() {
     if (openNextYear) {
       const currentYearKey = String(tahunAktif);
       const nextYearKey = String(nextYear);
-      const hasNextYearData = batangTubuhAnggaranByYear[nextYearKey] && Object.keys(batangTubuhAnggaranByYear[nextYearKey]).length > 0;
+      // Pos Sisa Lebih diisi otomatis dari sisa tahun ini, jadi tidak ikut disalin.
+      const kodeSisa = kodeSisaLebih(kodeAnggarans);
+      const tanpaSisa = <T,>(values: Record<string, T>) => Object.fromEntries(Object.entries(values).filter(([kode]) => kode !== kodeSisa)) as Record<string, T>;
+      const hasNextYearData = Object.keys(tanpaSisa(batangTubuhAnggaranByYear[nextYearKey] || {})).length > 0;
       const hasNextYearPrograms = batangTubuhProgramByYear[nextYearKey] && Object.keys(batangTubuhProgramByYear[nextYearKey]).length > 0;
       if (!hasNextYearData && !hasNextYearPrograms) {
         // Copy data anggaran dari tahun berjalan ke tahun baru
@@ -400,13 +404,13 @@ export function PengaturanPage() {
         if (currentYearAnggaran) {
           setBatangTubuhAnggaranByYear({
             ...batangTubuhAnggaranByYear,
-            [nextYearKey]: { ...currentYearAnggaran },
+            [nextYearKey]: tanpaSisa(currentYearAnggaran),
           });
         }
         if (currentYearPrograms) {
           setBatangTubuhProgramByYear({
             ...batangTubuhProgramByYear,
-            [nextYearKey]: JSON.parse(JSON.stringify(currentYearPrograms)),
+            [nextYearKey]: tanpaSisa(JSON.parse(JSON.stringify(currentYearPrograms)) as typeof currentYearPrograms),
           });
         }
       }

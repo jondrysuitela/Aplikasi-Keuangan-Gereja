@@ -19,6 +19,7 @@ import { getElectronAPI } from '@/lib/electron';
 import { buatBahanCari, buatPencari } from '@/lib/cariTransaksi';
 import { buatRiwayatUraian, cariSaranUraian, tandaiCocok, tebakKode, type SaranUraian } from '@/lib/saranUraian';
 import { printWithPageSetup } from '@/lib/print';
+import { hitungSisaLebih, isBarisSisaLebih } from '@/lib/sisaLebih';
 import { YearLockedBanner } from '@/components/YearLockedBanner';
 import { AppStateMessage } from '@/components/AppStateMessage';
 
@@ -145,6 +146,13 @@ export function DoorscrieftInputPage() {
   const canDelete = can(user?.role, 'delete');
   const canAttachProof = can(user?.role, 'attachment');
   const confirm = useConfirm();
+
+  const batangTubuhAnggaranByYear = useStore((state) => state.batangTubuhAnggaranByYear);
+  const batangTubuhProgramByYear = useStore((state) => state.batangTubuhProgramByYear);
+  const sisaLebih = useMemo(
+    () => hitungSisaLebih({ doorscrieftTransaksis, doorscrieftLembars, kodeAnggarans, batangTubuhAnggaranByYear, batangTubuhProgramByYear, lockedYears, tahunAktif }).get(tahunAktif),
+    [doorscrieftTransaksis, doorscrieftLembars, kodeAnggarans, batangTubuhAnggaranByYear, batangTubuhProgramByYear, lockedYears, tahunAktif],
+  );
 
   const showLockedYearMessage = useCallback(() => {
     toast.error(`Tahun ${tahunAktif} terkunci. Buka kunci di Pengaturan untuk mengubah data.`);
@@ -358,15 +366,14 @@ export function DoorscrieftInputPage() {
     }
   }, [dateGroups, activeLembar, isOpen, editingId]);
 
-  // Auto-generate next nomor berdasarkan nomor terakhir
+  // Nomor berikutnya dihitung per tahun, jadi tahun baru mulai lagi dari 1.
   const nextNomor = useMemo(() => {
-    if (doorscrieftTransaksis.length === 0) return '1';
-    const maxNo = doorscrieftTransaksis.reduce((max: number, r) => {
+    const maxNo = allRows.reduce((max: number, r) => {
       const n = Number(r.no) || 0;
       return n > max ? n : max;
     }, 0);
     return String(maxNo + 1);
-  }, [doorscrieftTransaksis]);
+  }, [allRows]);
 
   // Pencarian mencakup semua lembar tahun aktif. Khusus mode Pindah Lembar, hanya lembar aktif
   // karena baris yang dicentang selalu berasal dari satu lembar.
@@ -575,7 +582,7 @@ export function DoorscrieftInputPage() {
   );
   // Riwayat hanya disusun saat form terbuka; baris yang sedang diedit tidak menyarankan dirinya sendiri.
   const riwayatUraian = useMemo(
-    () => (isOpen ? buatRiwayatUraian(doorscrieftTransaksis, kodeAktifMap, editingId) : []),
+    () => (isOpen ? buatRiwayatUraian(doorscrieftTransaksis.filter((row) => !isBarisSisaLebih(row)), kodeAktifMap, editingId) : []),
     [isOpen, doorscrieftTransaksis, kodeAktifMap, editingId]
   );
   // Uraian lama hanya ditawarkan selama semua kata yang diketik ada di situ. Begitu ketikan
@@ -768,6 +775,12 @@ export function DoorscrieftInputPage() {
 
     const mata = validateKodeAnggaran(kode);
     if (!mata) return false;
+    if (sisaLebih && sisaLebih.jumlah > 0 && kode === sisaLebih.kode) {
+      toast.error('Sisa tahun lalu sudah masuk otomatis.', {
+        description: `Sisa Buku Kas ${sisaLebih.tahunLalu} ada di baris pertama Lembar 1, jadi tidak perlu diinput lagi.`,
+      });
+      return false;
+    }
 
     // Determine which lembar this row belongs to. Keep the dialog target stable
     // so consecutive inputs after creating a new lembar stay in that new lembar.
@@ -1441,9 +1454,11 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     setMoveSelection({ lembarId: activeLembarId, ids: [...next] });
   };
 
+  // Sisa tahun lalu selalu di Lembar 1, jadi tidak ikut dipindahkan.
+  const barisBisaPindah = filteredRows.filter((r) => !isBarisSisaLebih(r));
+  const semuaDipilih = barisBisaPindah.length > 0 && selectedMoveIds.size === barisBisaPindah.length;
   const toggleMoveAllRows = () => {
-    const allSelected = selectedMoveIds.size === filteredRows.length;
-    setMoveSelection({ lembarId: activeLembarId, ids: allSelected ? [] : filteredRows.map((r) => r.id) });
+    setMoveSelection({ lembarId: activeLembarId, ids: semuaDipilih ? [] : barisBisaPindah.map((r) => r.id) });
   };
 
   const handleMoveToLembar = () => {
@@ -1565,13 +1580,6 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     const newLembarId = addDoorscrieftLembar(tahunAktif);
     const newLabel = `Lembar ${dateGroups.length + 1}`;
 
-    // Compute new number from existing data
-    const currentMax = doorscrieftTransaksis.reduce((max: number, r) => {
-      const n = Number(r.no) || 0;
-      return n > max ? n : max;
-    }, 0);
-    const newNo = String(currentMax + 1);
-
     // Store lembarId ref for form submission
     inputLembarIdRef.current = newLembarId;
     pendingNewLembarIdRef.current = newLembarId;
@@ -1588,7 +1596,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     setForm({
       ...initialForm,
       tanggal: activeLembarInputDate,
-      no: newNo,
+      no: nextNomor,
     });
     setKodeSearch('');
     setKodeDropdownOpen(false);
@@ -2054,7 +2062,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                         type='checkbox'
                         aria-label='Pilih semua data'
                         className='print-hidden mr-1.5 align-middle'
-                        checked={selectedMoveIds.size === filteredRows.length}
+                        checked={semuaDipilih}
                         onChange={toggleMoveAllRows}
                       />
                     )}
@@ -2106,7 +2114,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                         className={`border-b transition-colors dark:border-slate-700 ${r.id === barisDituju ? 'bg-amber-100 dark:bg-amber-900/40' : 'hover:bg-slate-50 dark:hover:bg-slate-700'}`}
                       >
                         <td className='px-3 py-2 border-r dark:border-slate-600 font-mono text-xs text-slate-500 dark:text-slate-400 w-16 text-center'>
-                          {isMoveMode && (
+                          {isMoveMode && !isBarisSisaLebih(r) && (
                             <input
                               type='checkbox'
                               aria-label={`Pilih data No ${r.no || idx + 1}`}
@@ -2115,7 +2123,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                               onChange={() => toggleMoveRow(r.id)}
                             />
                           )}
-                          {r.no || (cariSemuaLembar ? '-' : idx + 1)}
+                          {r.no || (isBarisSisaLebih(r) ? '' : cariSemuaLembar ? '-' : idx + 1)}
                         </td>
                         {cariSemuaLembar && (
                           <td className='px-3 py-2 border-r dark:border-slate-600 text-center w-20'>
@@ -2133,7 +2141,14 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                         <td className='px-3 py-2 border-r dark:border-slate-600 whitespace-nowrap w-36 text-xs text-center kolom-tanggal'>
                           {formatDateDisplay(r.tanggal)}
                         </td>
-                        <td className='px-3 py-2 border-r dark:border-slate-600 text-xs'>{r.uraian}</td>
+                        <td className='px-3 py-2 border-r dark:border-slate-600 text-xs'>
+                          {r.uraian}
+                          {isBarisSisaLebih(r) && (
+                            <span className='print-hidden ml-2 inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-200' title='Mengikuti sisa Buku Kas tahun lalu'>
+                              {sisaLebih?.sementara ? `Otomatis, sementara: ${sisaLebih.tahunLalu} belum ditutup` : 'Otomatis'}
+                            </span>
+                          )}
+                        </td>
                         <td className='px-3 py-2 border-r dark:border-slate-600 text-xs text-center'>{r.kodeAnggaran}</td>
                         <td className='px-3 py-2 border-r dark:border-slate-600 text-right text-green-700 dark:text-green-400 font-medium text-xs w-28'>
                           {Number(r.penerimaan || 0) > 0 ? formatCurrency(Number(r.penerimaan)) : ''}
@@ -2142,7 +2157,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                           {Number(r.pengeluaran || 0) > 0 ? formatCurrency(Number(r.pengeluaran)) : ''}
                         </td>
                         <td className='px-3 py-2 border-r dark:border-slate-600 print-hidden'>
-                          <div className='flex flex-col gap-1'>
+                          <div className={isBarisSisaLebih(r) ? 'hidden' : 'flex flex-col gap-1'}>
                             {(r.attachments || []).length === 0 ? (
                               <Button
                                 variant='outline'
@@ -2190,7 +2205,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                           </div>
                         </td>
                         <td className='px-3 py-2 text-right w-20 print-hidden'>
-                          <div className='flex justify-end gap-1'>
+                          <div className={isBarisSisaLebih(r) ? 'hidden' : 'flex justify-end gap-1'}>
                             <Button variant='ghost' size='icon' className='h-6 w-6' disabled={!canInput || isYearLocked} onClick={() => handleInsertBefore(r)} title='Sisip data sebelum baris ini' aria-label='Sisip data sebelum baris ini'>
                               <Plus className='h-3.5 w-3.5' />
                             </Button>
