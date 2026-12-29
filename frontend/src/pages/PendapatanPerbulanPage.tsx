@@ -8,6 +8,7 @@ import { formatCurrency, formatShortDate, getLatestFilledMonth } from '@/lib/uti
 import { CalendarDays, FileText, Search } from 'lucide-react';
 import type { DoorscrieftRowInput } from '@/types';
 import { ReportPrintButton, ReportPrintDocument } from '@/components/print/ReportPrint';
+import { TombolExportSheet } from '@/components/TombolExportSheet';
 
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -119,6 +120,7 @@ export function PendapatanPerbulanPage() {
     <div className='space-y-6 pb-24'>
       <PageHeader title="Pendapatan per Bulan" detail={<>Rincian penerimaan berdasarkan kode anggaran Tahun {tahunAktif}</>}>
         <ReportPrintButton title={`Pendapatan_Perbulan_${MONTHS[selectedBulan - 1]}_${tahunAktif}`} />
+        <TombolExportSheet sheet='PENDAPATAN PERBULAN' />
         <CalendarDays className='h-4 w-4 text-slate-500 dark:text-slate-400' />
         <select
           aria-label='Pilih bulan'

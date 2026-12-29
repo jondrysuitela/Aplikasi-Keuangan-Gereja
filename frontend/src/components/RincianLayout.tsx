@@ -5,8 +5,8 @@ import { RINCIAN_PATHS } from '@/lib/rincianPaths';
 const pilihan = [
   { label: 'Pendapatan per Bulan', to: RINCIAN_PATHS[0] },
   { label: 'Pengeluaran per Bulan', to: RINCIAN_PATHS[1] },
-  { label: 'Pendapatan per Kode', to: RINCIAN_PATHS[2] },
-  { label: 'Pengeluaran per Kode', to: RINCIAN_PATHS[3] },
+  { label: 'Komponen Pendapatan', to: RINCIAN_PATHS[2] },
+  { label: 'Komponen Pengeluaran', to: RINCIAN_PATHS[3] },
 ];
 
 /** Satu halaman Rincian Transaksi dengan empat pilihan tampilan. */

@@ -1,723 +1,387 @@
 const fs = require('fs');
-const path = require('path');
 const ExcelJS = require('exceljs');
+const { KODE_MAL_KE_MASTER } = require('./kode-alias');
+const { isiHasilRumus } = require('./rumus-excel');
+const { aturCetakPerLembar, DoorscrieftExportService } = require('./doorscrieft-export');
+const { SubSeksiExportService } = require('./sub-seksi-export');
+const { BatangTubuhExportService } = require('./batang-tubuh-export');
+const { isiKopRealisasi } = require('./realisasi-perbulan-export');
+const { isiIdentitasRekon, isiPenetapanRekon } = require('./rekon-klasis-export');
 
-const MONTHS = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
-];
-const MONTH_COLUMNS = [3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
-const SEMESTER_I_COL = 9;
-const SEMESTER_II_COL = 16;
-const TOTAL_COL = 17;
 const TEMPLATE_NAME = 'template-export-keuangan.xlsx';
-const THEME = {
-  navy: '1F3864',
-  blue: '2563EB',
-  green: '059669',
-  red: 'DC2626',
-  amber: 'D97706',
-  slate: '475569',
-  lightBlue: 'EAF2FF',
-  lightGreen: 'ECFDF5',
-  lightRed: 'FEF2F2',
-  lightAmber: 'FFFBEB',
-  lightSlate: 'F8FAFC',
-  border: 'CBD5E1',
-  white: 'FFFFFF',
-};
+const KODE_MASTER_KE_MAL = Object.fromEntries(Object.entries(KODE_MAL_KE_MASTER).map(([mal, master]) => [master, mal]));
+const BARIS_PER_LEMBAR = 25;
+/** Kolom bulan Januari-Desember di sheet PERBULAN; I dan P dipakai jumlah semester. */
+const KOLOM_BULAN = ['C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N', 'O'];
+/** Urutan sheet sama dengan workbook keuangan jemaat. */
+const URUTAN_SHEET = [
+  'DOORSCRIEFT', 'SUB SEKSI', 'BELANJA PERBULAN', 'KOMPONEN PENGELUARAN', 'KOMPONEN PENDAPATAN',
+  'PENDAPATAN PERBULAN', 'BATANG TUBUH', 'REALISASI PERBULAN', 'REKON', 'DATA BASE',
+];
 
-function normalizeKode(kode) {
-  return String(kode || '').replace(/\s+/g, '').replace(/\.+$/, '');
-}
+/** Warna KURANG / LEBIH: realisasi di bawah anggaran merah, di atas anggaran hijau. */
+const WARNA_KURANG = 'FFFF0000';
+const WARNA_LEBIH = 'FF00803C';
 
-function toDate(value) {
+const salinStyle = (style) => JSON.parse(JSON.stringify(style || {}));
+const angka = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+const rapikanKode = (value) => String(value || '').replace(/\s+/g, '').replace(/\.+$/, '').toUpperCase();
+const keMal = (value) => KODE_MASTER_KE_MAL[rapikanKode(value)] || rapikanKode(value);
+
+function bacaTanggal(value) {
+  if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function toNumber(value) {
-  const n = Number(value || 0);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function setValue(cell, value) {
-  cell.value = value;
-}
-
-function safeUnmerge(ws, address) {
-  try {
-    ws.unMergeCells(address);
-  } catch (_) {
-    // The reference file sometimes has complex merged ranges. Ignore if absent.
+/** Salin sheet beserta gaya, ukuran, dan gabungan selnya. geser menambah kolom kosong di kiri. */
+function salinSheet(sumber, tujuan, nama, geser = 0) {
+  const sheet = tujuan.addWorksheet(nama, {
+    properties: { ...sumber.properties },
+    pageSetup: { ...sumber.pageSetup, printArea: geser ? undefined : sumber.pageSetup.printArea },
+    views: (sumber.views || []).map((view) => ({ ...view })),
+  });
+  const geserRumus = (rumus) => (geser
+    ? rumus.replace(/\b([A-Z])(\d+)\b/g, (_, kolom, baris) => String.fromCharCode(kolom.charCodeAt(0) + geser) + baris)
+    : rumus);
+  for (let kolom = 1; kolom <= sumber.columnCount; kolom += 1) {
+    sheet.getColumn(kolom + geser).width = sumber.getColumn(kolom).width;
+    sheet.getColumn(kolom + geser).hidden = sumber.getColumn(kolom).hidden;
   }
+  sumber.eachRow({ includeEmpty: true }, (row, nomor) => {
+    sheet.getRow(nomor).height = row.height;
+    row.eachCell({ includeEmpty: true }, (cell, kolom) => {
+      const target = sheet.getCell(nomor, kolom + geser);
+      target.style = salinStyle(cell.style);
+      if (cell.isMerged && cell.master !== cell) return;
+      target.value = cell.formula ? { formula: geserRumus(cell.formula), result: cell.result } : cell.value;
+    });
+  });
+  if (!geser) (sumber.model.merges || []).forEach((range) => sheet.mergeCellsWithoutStyle(range));
+  sumber.getImages().forEach((gambar) => {
+    const media = sumber.workbook.getImage(gambar.imageId);
+    if (media) sheet.addImage(tujuan.addImage({ buffer: media.buffer, extension: media.extension }), gambar.range);
+  });
+  return sheet;
 }
 
 class FullWorkbookExportService {
-  constructor(options = {}) {
-    this.templatePaths = options.templatePaths || [];
+  /** templatePaths: template-export-keuangan.xlsx; mappingPath: MAPPING.xlsx untuk Doorscrieft, Sub Seksi, dan Batang Tubuh. */
+  constructor({ templatePaths = [], mappingPath, subSeksiDbPath, logoPath } = {}) {
+    this.templatePaths = templatePaths;
+    this.mappingPath = mappingPath;
+    this.subSeksiDbPath = subSeksiDbPath;
+    this.logoPath = logoPath;
+    this.kodeTidakMasuk = [];
   }
 
+  /** config.sheet: export satu sheet saja, rumus yang merujuk ke sheet lain diganti angkanya. */
   async export(config = {}) {
-    const templatePath = this._resolveTemplatePath();
+    const tahun = Number(config.tahun) || new Date().getFullYear();
+    if (config.sheet && !URUTAN_SHEET.includes(config.sheet)) throw new Error(`Sheet ${config.sheet} tidak dikenal`);
+    const rows = this._siapkanBaris(config.doorscrieftTransaksis || [], tahun);
+    if (rows.length === 0) throw new Error(`Tidak ada transaksi tahun ${tahun} untuk di-export`);
+
+    const template = new ExcelJS.Workbook();
+    await template.xlsx.readFile(this._cariTemplate());
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.readFile(templatePath);
-
-    const tahun = Number(config.tahun || new Date().getFullYear());
-    const rows = this._normalizeRows(config.doorscrieftTransaksis || [], tahun);
-    const kodeAnggarans = config.kodeAnggarans || [];
-    const subSeksis = config.subSeksis || [];
-    const batangTubuhs = config.batangTubuhs || [];
-
     workbook.creator = 'Aplikasi Keuangan Gereja';
+    workbook.created = new Date();
     workbook.modified = new Date();
-    // Template tidak menyimpan hasil rumus, jadi Excel perlu menghitungnya saat dibuka.
     workbook.calcProperties.fullCalcOnLoad = true;
 
-    this._updateTitles(workbook, {
-      tahun,
-      jemaat: config.namaJemaat || 'JEMAAT GPM SULI',
-      klas: config.klasis || 'KLASIS PULAU AMBON TIMUR',
-    });
-    this._removeLegacyTemplateSheets(workbook);
-    this._writeDoorscrieft(workbook.getWorksheet('DOORSCRIEFT2'), rows);
-    this._writeDatabase(workbook, kodeAnggarans);
-    this._writeDashboardSheet(workbook, rows, tahun);
-    this._writePerbulanDetailSheet(workbook, 'PENDAPATAN PERBULAN', rows, kodeAnggarans, 'penerimaan', 'I.', tahun);
-    this._writePerbulanDetailSheet(workbook, 'PENGELUARAN PERBULAN', rows, kodeAnggarans, 'pengeluaran', 'II.', tahun);
-    this._writeKomponenSheet(workbook, 'KOMPONEN PENDAPATAN', rows, kodeAnggarans, 'penerimaan', 'I.', tahun);
-    this._writeKomponenSheet(workbook, 'KOMPONEN PENGELUARAN', rows, kodeAnggarans, 'pengeluaran', 'II.', tahun);
-    this._writeRekonsiliasiSheet(workbook, rows, kodeAnggarans, tahun);
-    this._writeRealisasiPerbulan(workbook.getWorksheet('REALISASI PERBULAN'), rows, tahun);
-    this._writeSubSeksiDetailSheet(workbook, rows, subSeksis, tahun);
-    this._writeBatangTubuhDetailSheet(workbook, rows, batangTubuhs, tahun);
-    this._writePengaturanSheet(workbook, config, rows, kodeAnggarans, subSeksis, batangTubuhs, tahun);
+    // Sheet dibuat berurutan karena urutan tab mengikuti urutan pembuatannya.
+    const batangTubuh = await this._sumberBatangTubuh(config, tahun);
+    await this._tulisDoorscrieft(workbook, rows, tahun);
+    this.akhirDoorscrieft = workbook.getWorksheet('DOORSCRIEFT').rowCount;
+    await this._tulisSubSeksi(workbook, config, rows, tahun);
+    this._tulisPerbulan(workbook, template, 'BELANJA PERBULAN', 'pengeluaran', rows, config, tahun);
+    this._tulisKomponen(workbook, template, 'KOMPONEN PENGELUARAN', 'pengeluaran', rows, config, tahun);
+    this._tulisKomponen(workbook, template, 'KOMPONEN PENDAPATAN', 'penerimaan', rows, config, tahun);
+    this._tulisPerbulan(workbook, template, 'PENDAPATAN PERBULAN', 'penerimaan', rows, config, tahun);
+    this._tulisBatangTubuh(workbook, batangTubuh, rows, tahun);
+    isiKopRealisasi(salinSheet(template.getWorksheet('REALISASI PERBULAN'), workbook, 'REALISASI PERBULAN'), config, tahun);
+    const rekon = salinSheet(template.getWorksheet('REKON'), workbook, 'REKON');
+    isiIdentitasRekon(rekon, config, tahun);
+    isiPenetapanRekon(rekon, config.penetapanRekon || {});
+    this._tulisDatabase(workbook, template, config.kodeAnggarans || []);
 
-    const buffer = await workbook.xlsx.writeBuffer();
-    return Buffer.from(buffer);
+    isiHasilRumus(workbook);
+    if (config.sheet) this._sisakanSatuSheet(workbook, config.sheet);
+    return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 
-  _resolveTemplatePath() {
+  _cariTemplate() {
     const found = this.templatePaths.find((candidate) => candidate && fs.existsSync(candidate));
-    if (!found) {
-      throw new Error(`Template Excel tidak ditemukan: ${TEMPLATE_NAME}`);
-    }
+    if (!found) throw new Error(`Template Excel tidak ditemukan: ${TEMPLATE_NAME}`);
     return found;
   }
 
-  _removeLegacyTemplateSheets(workbook) {
-    [
-      'BATANG TUBUH2',
-      'BELANJA PERBULAN',
-      'KOMP. BELANJA',
-      'KOMP. PENDAPATAN',
-      'REKON',
-      'DATA BASE',
-      'MATA ANGGARAN PENDAPATAN',
-      'MATA ANGGARAN PENGELUARAN',
-      'SUB SEKSI PENDAPATAN',
-      'SUB SEKSI PENGELUARAN',
-    ].forEach((name) => {
-      const sheet = workbook.getWorksheet(name);
-      if (sheet) workbook.removeWorksheet(sheet.id);
+  _siapkanBaris(rows, tahun) {
+    return rows.flatMap((row) => {
+      const tanggal = bacaTanggal(row.tanggal);
+      if (!tanggal || tanggal.getFullYear() !== tahun) return [];
+      return [{
+        ...row,
+        // Excel menyimpan tanggal tanpa zona waktu; ExcelJS membacanya sebagai UTC.
+        tanggal: new Date(Date.UTC(tanggal.getFullYear(), tanggal.getMonth(), tanggal.getDate())),
+        bulan: tanggal.getMonth(),
+        kode: keMal(row.kodeAnggaran),
+        penerimaan: angka(row.penerimaan),
+        pengeluaran: angka(row.pengeluaran),
+      }];
     });
   }
 
-  _normalizeRows(rows, tahun) {
-    return rows
-      .map((row) => {
-        const tanggal = toDate(row.tanggal);
-        return {
-          ...row,
-          tanggal,
-          kodeAnggaran: normalizeKode(row.kodeAnggaran),
-          penerimaan: toNumber(row.penerimaan),
-          pengeluaran: toNumber(row.pengeluaran),
+  /** Lembar mengikuti urutan di Buku Kas; lembar yang isinya lebih dari 25 baris disambung ke lembar berikutnya. */
+  _susunLembar(rows, urutanLembar) {
+    const perLembar = new Map((urutanLembar || []).map((id) => [id, []]));
+    rows.forEach((row) => {
+      const id = row.lembarId || 'default';
+      if (!perLembar.has(id)) perLembar.set(id, []);
+      perLembar.get(id).push(row);
+    });
+    return [...perLembar.values()].filter((isi) => isi.length > 0).flatMap((isi) => {
+      const potongan = [];
+      for (let awal = 0; awal < isi.length; awal += BARIS_PER_LEMBAR) potongan.push(isi.slice(awal, awal + BARIS_PER_LEMBAR));
+      return potongan;
+    });
+  }
+
+  async _tulisDoorscrieft(workbook, rows, tahun) {
+    const lembars = this._susunLembar(rows, this.urutanLembar);
+    const buffer = await new DoorscrieftExportService({ templatePath: this.mappingPath }).export({
+      tahun,
+      lembars: lembars.map((isi) => ({ bulan: isi[0].bulan, rows: isi.map((row) => ({ ...row, kodeAnggaran: row.kode })) })),
+    });
+    const sumber = new ExcelJS.Workbook();
+    await sumber.xlsx.load(buffer);
+    const sheet = salinSheet(sumber.worksheets[0], workbook, 'DOORSCRIEFT', 1);
+    sheet.getColumn(1).width = 21;
+    aturCetakPerLembar(sheet, lembars.length, 'G');
+    const urutan = new Map();
+    this.kodeBantu = new Map();
+    sheet.eachRow((row, nomor) => {
+      const bantu = row.getCell(1);
+      const kode = row.getCell(5).value;
+      bantu.style = salinStyle(row.getCell(2).style);
+      if (row.getCell(2).value === 'NO') {
+        bantu.value = 'KODE BANTU';
+        row.getCell(5).value = 'MATA ANGGARAN';
+        return;
+      }
+      if (typeof kode !== 'string' || !kode) return;
+      urutan.set(kode, (urutan.get(kode) || 0) + 1);
+      bantu.value = { formula: `E${nomor}&COUNTIFS($E$2:E${nomor},E${nomor})`, result: `${kode}${urutan.get(kode)}` };
+    });
+    this.barisUrut = lembars.flat();
+  }
+
+  _rentang(kolom) {
+    return `DOORSCRIEFT!$${kolom}$2:$${kolom}$${this.akhirDoorscrieft}`;
+  }
+
+  /** Jumlah satu kode dari sheet DOORSCRIEFT, mulai bulan awal (0-11) sampai sebelum bulan akhir. */
+  _rumusJumlah(jenis, selKode, tahun, awal, akhir) {
+    const tanggal = this._rentang('C');
+    return `SUMIFS(${this._rentang(jenis === 'penerimaan' ? 'F' : 'G')},${this._rentang('E')},${selKode},`
+      + `${tanggal},">="&DATE(${tahun},${awal + 1},1),${tanggal},"<"&DATE(${tahun},${akhir + 1},1))`;
+  }
+
+  _jumlah(rows, jenis, kode, awal = 0, akhir = 12) {
+    return rows.reduce((sum, row) => (row.kode === kode && row.bulan >= awal && row.bulan < akhir ? sum + row[jenis] : sum), 0);
+  }
+
+  _tulisPerbulan(workbook, template, nama, jenis, rows, config, tahun) {
+    const sheet = salinSheet(template.getWorksheet(nama), workbook, nama);
+    const kodeIsi = new Set(this._kodeIsi(config, jenis).map((item) => item.kode));
+    const terpakai = new Set(rows.filter((row) => row[jenis]).map((row) => row.kode));
+    const tertulis = new Set();
+    for (let baris = 5; baris <= sheet.rowCount; baris += 1) {
+      const kode = rapikanKode(sheet.getCell(`A${baris}`).value);
+      if (!kode || sheet.getCell(`I${baris}`).formula !== `SUM(C${baris}:H${baris})`) continue;
+      if (!kodeIsi.has(kode) && !terpakai.has(kode)) {
+        // Baris judul kelompok tidak punya jumlah sendiri.
+        ['I', 'P', 'Q'].forEach((kolom) => { sheet.getCell(`${kolom}${baris}`).value = null; });
+        continue;
+      }
+      sheet.getCell(`A${baris}`).value = kode;
+      tertulis.add(kode);
+      KOLOM_BULAN.forEach((kolom, bulan) => {
+        sheet.getCell(`${kolom}${baris}`).value = {
+          formula: this._rumusJumlah(jenis, `$A${baris}`, tahun, bulan, bulan + 1),
+          result: this._jumlah(rows, jenis, kode, bulan, bulan + 1),
         };
-      })
-      .filter((row) => row.tanggal && row.tanggal.getFullYear() === tahun)
-      .sort((a, b) => a.tanggal - b.tanggal || String(a.no || '').localeCompare(String(b.no || ''), undefined, { numeric: true }));
-  }
-
-  _updateTitles(workbook, { tahun, jemaat, klas }) {
-    const yearPattern = /(TAHUN(?: ANGGARAN)?|TA)\s+\d{4}|\b20\d{2}\b/gi;
-    workbook.worksheets.forEach((ws) => {
-      for (let rowNum = 1; rowNum <= Math.min(ws.rowCount || 0, 8); rowNum++) {
-        const row = ws.getRow(rowNum);
-        row.eachCell((cell) => {
-          if (typeof cell.value !== 'string') return;
-          if (/JEMAAT/i.test(cell.value)) cell.value = jemaat;
-          if (/KLASIS/i.test(cell.value)) cell.value = klas;
-          if (/TAHUN|TA\s+\d{4}|20\d{2}/i.test(cell.value)) {
-            cell.value = cell.value.replace(yearPattern, (match) => {
-              if (/^20\d{2}$/.test(match)) return String(tahun);
-              return match.replace(/\d{4}/, String(tahun));
-            });
-          }
-        });
-      }
-    });
-  }
-
-  _writeDoorscrieft(ws, rows) {
-    if (!ws) return;
-    const startRow = 2;
-    const lastRow = Math.max(ws.rowCount, startRow + rows.length + 20);
-
-    for (let r = startRow; r <= lastRow; r++) {
-      for (let c = 1; c <= 7; c++) ws.getCell(r, c).value = null;
-    }
-
-    rows.forEach((row, index) => {
-      const r = startRow + index;
-      const excelRow = ws.getRow(r);
-      excelRow.getCell(1).value = { formula: `E${r}&COUNTIFS($E$2:E${r},E${r})` };
-      // Sisa tahun lalu yang masuk otomatis memang tanpa nomor.
-      excelRow.getCell(2).value = row.no || (String(row.id || '').startsWith('sisa-lebih-') ? null : index + 1);
-      excelRow.getCell(3).value = row.tanggal;
-      excelRow.getCell(4).value = row.uraian || '';
-      excelRow.getCell(5).value = row.kodeAnggaran || '';
-      excelRow.getCell(6).value = row.penerimaan || null;
-      excelRow.getCell(7).value = row.pengeluaran || null;
-    });
-  }
-
-  _writeDatabase(workbook, kodeAnggarans) {
-    const db = workbook.getWorksheet('DATA BASE2');
-    if (!db || !Array.isArray(kodeAnggarans) || kodeAnggarans.length === 0) return;
-    for (let r = 2; r <= Math.max(db.rowCount, kodeAnggarans.length + 2); r++) {
-      for (let c = 1; c <= 5; c++) db.getCell(r, c).value = null;
-    }
-    kodeAnggarans.forEach((item, index) => {
-      db.getCell(index + 2, 1).value = normalizeKode(item.kodeAnggaran);
-      db.getCell(index + 2, 2).value = item.mataAnggaran || '';
-      db.getCell(index + 2, 3).value = item.jenisKode === 'judul' ? 'Judul' : 'Isi';
-      db.getCell(index + 2, 4).value = item.parentKode || '';
-      db.getCell(index + 2, 5).value = item.aktifInput ? 'Ya' : 'Tidak';
-    });
-  }
-
-  _writePerbulan(ws, rows, amountKey, prefix, tahun) {
-    if (!ws) return;
-    for (let r = 1; r <= ws.rowCount; r++) {
-      const kode = normalizeKode(ws.getCell(r, 1).value);
-      if (!kode || !kode.startsWith(prefix)) continue;
-
-      MONTH_COLUMNS.forEach((col, monthIndex) => {
-        const total = rows
-          .filter((row) => row.tanggal.getMonth() === monthIndex && row.kodeAnggaran.startsWith(kode))
-          .reduce((sum, row) => sum + toNumber(row[amountKey]), 0);
-        setValue(ws.getCell(r, col), total || null);
       });
-
-      setValue(ws.getCell(r, SEMESTER_I_COL), { formula: `SUM(C${r}:H${r})` });
-      setValue(ws.getCell(r, SEMESTER_II_COL), { formula: `SUM(J${r}:O${r})` });
-      setValue(ws.getCell(r, TOTAL_COL), { formula: `I${r}+P${r}` });
     }
-
-    ws.getRow(4).eachCell((cell) => {
-      if (typeof cell.value === 'string') cell.value = cell.value.replace(/\b20\d{2}\b/g, String(tahun));
-    });
+    terpakai.forEach((kode) => { if (!tertulis.has(kode)) this.kodeTidakMasuk.push(kode); });
   }
 
-  _ensureSheet(workbook, name, tabColor = THEME.navy) {
-    const existing = workbook.getWorksheet(name);
-    if (existing) workbook.removeWorksheet(existing.id);
-    const ws = workbook.addWorksheet(name, {
-      properties: { tabColor: { argb: tabColor } },
-      pageSetup: {
-        orientation: 'landscape',
-        paperSize: 9,
-        fitToPage: true,
-        fitToWidth: 1,
-        fitToHeight: 0,
-        margins: { left: 0.35, right: 0.35, top: 0.45, bottom: 0.45, header: 0.2, footer: 0.2 },
-      },
-    });
-    ws.views = [{ state: 'frozen', ySplit: 4 }];
-    return ws;
+  _kodeIsi(config, jenis) {
+    const awalan = jenis === 'penerimaan' ? 'I.' : 'II.';
+    return (config.kodeAnggarans || [])
+      .filter((item) => item.jenisKode !== 'judul' && String(item.kodeAnggaran || '').startsWith(awalan))
+      .map((item) => ({ kode: keMal(item.kodeAnggaran), nama: item.mataAnggaran || '' }));
   }
 
-  _title(ws, title, subtitle, colCount, accent = THEME.navy) {
-    ws.mergeCells(1, 1, 1, colCount);
-    ws.getCell(1, 1).value = title;
-    ws.getCell(1, 1).font = { name: 'Calibri', size: 16, bold: true, color: { argb: THEME.white } };
-    ws.getCell(1, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: accent } };
-    ws.getCell(1, 1).alignment = { horizontal: 'center' };
-    ws.getRow(1).height = 24;
-
-    ws.mergeCells(2, 1, 2, colCount);
-    ws.getCell(2, 1).value = subtitle;
-    ws.getCell(2, 1).font = { name: 'Calibri', size: 11, italic: true, color: { argb: accent } };
-    ws.getCell(2, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'EFF6FF' } };
-    ws.getCell(2, 1).alignment = { horizontal: 'center' };
-    ws.getRow(2).height = 20;
-    ws.addRow([]);
-  }
-
-  _styleHeader(row, accent = THEME.navy) {
-    row.height = 24;
-    row.eachCell((cell) => {
-      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: THEME.white } };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: accent } };
-      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-      cell.border = this._thinBorder();
-    });
-  }
-
-  _thinBorder() {
-    return {
-      top: { style: 'thin', color: { argb: THEME.border } },
-      left: { style: 'thin', color: { argb: THEME.border } },
-      bottom: { style: 'thin', color: { argb: THEME.border } },
-      right: { style: 'thin', color: { argb: THEME.border } },
+  _tulisKomponen(workbook, template, nama, jenis, rows, config, tahun) {
+    const contoh = template.getWorksheet('KOMPONEN');
+    const sheet = workbook.addWorksheet(nama, { pageSetup: { ...contoh.pageSetup }, views: [{ showGridLines: true, zoomScale: 85 }] });
+    // Kolom KODE BANTU ANGGARAN di mal tidak dipakai, jadi semua kolomnya bergeser satu ke kiri.
+    for (let kolom = 1; kolom <= 6; kolom += 1) sheet.getColumn(kolom).width = contoh.getColumn(kolom + 1).width;
+    const gaya = (baris, barisContoh) => {
+      sheet.getRow(baris).height = contoh.getRow(barisContoh).height;
+      for (let kolom = 1; kolom <= 6; kolom += 1) sheet.getCell(baris, kolom).style = salinStyle(contoh.getCell(barisContoh, kolom + 1).style);
+      const pinggir = contoh.getCell(barisContoh, 1).border?.left;
+      if (pinggir) sheet.getCell(baris, 1).border = { ...sheet.getCell(baris, 1).border, left: { ...pinggir } };
     };
-  }
+    const anggaran = new Map();
+    (config.batangTubuhs || []).forEach((group) => [
+      ...(group.detailRows || []), ...(group.batangTubuh || []).flatMap((bt) => bt.detailRows || []),
+    ].forEach((row) => anggaran.set(keMal(row.kode), angka(row.dianggarkan))));
 
-  _formatBody(ws, startRow, endRow, moneyColumns = []) {
-    for (let r = startRow; r <= endRow; r++) {
-      const row = ws.getRow(r);
-      row.height = Math.max(row.height || 0, 19);
-      row.eachCell((cell) => {
-        if (!cell.font || Object.keys(cell.font).length === 0) {
-          cell.font = { name: 'Calibri', size: 10, color: { argb: '0F172A' } };
+    const daftar = this._kodeIsi(config, jenis);
+    const dikenal = new Set(daftar.map((item) => item.kode));
+    this.barisUrut.forEach((row) => {
+      if (!row[jenis] || dikenal.has(row.kode)) return;
+      dikenal.add(row.kode);
+      daftar.push({ kode: row.kode, nama: row.mataAnggaran || '' });
+    });
+
+    // Nomor kode bantu dihitung dari semua baris kode itu di DOORSCRIEFT, sama seperti kolom KODE BANTU.
+    const perKode = new Map();
+    this.barisUrut.forEach((row) => {
+      if (!perKode.has(row.kode)) perKode.set(row.kode, []);
+      perKode.get(row.kode).push(row);
+    });
+    const kolomJumlah = jenis === 'penerimaan' ? 6 : 7;
+    const cari = (kunci, kolom) => `IFERROR(VLOOKUP(${kunci},DOORSCRIEFT!$A$2:$G$${this.akhirDoorscrieft},${kolom},FALSE),"")`;
+
+    const selKurangLebih = [];
+    let awal = 2;
+    daftar.forEach((item, urutan) => {
+      const isi = perKode.get(item.kode) || [];
+      const jumlahBaris = Math.max(isi.length, 2);
+      const mulai = awal + 7;
+      const akhir = mulai + jumlahBaris - 1;
+      const total = akhir + 1;
+      for (let offset = 0; offset < 7; offset += 1) {
+        gaya(awal + offset, 2 + offset);
+        for (let kolom = 1; kolom <= 6; kolom += 1) {
+          const sel = contoh.getCell(2 + offset, kolom + 1);
+          if (!sel.isMerged || sel.master === sel) sheet.getCell(awal + offset, kolom).value = offset === 6 ? kolom : sel.value;
         }
-        cell.border = this._thinBorder();
-        cell.alignment = { vertical: 'top', wrapText: true };
-        if ((!cell.fill || Object.keys(cell.fill).length === 0) && r % 2 === 0) {
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: THEME.lightSlate } };
-        }
-      });
-      moneyColumns.forEach((col) => {
-        const cell = row.getCell(col);
-        cell.numFmt = '#,##0';
-        cell.alignment = { horizontal: 'right', vertical: 'top' };
-      });
-    }
-  }
-
-  _sectionRow(ws, label, colCount, accent = THEME.slate) {
-    const row = ws.addRow([label]);
-    ws.mergeCells(row.number, 1, row.number, colCount);
-    row.height = 22;
-    const cell = ws.getCell(row.number, 1);
-    cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: THEME.white } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: accent } };
-    cell.alignment = { horizontal: 'left', vertical: 'middle' };
-    cell.border = this._thinBorder();
-    return row;
-  }
-
-  _styleTotalRow(row, moneyColumns = [], fill = 'E2E8F0') {
-    row.height = 22;
-    row.eachCell((cell) => {
-      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: '0F172A' } };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } };
-      cell.border = this._thinBorder();
-      cell.alignment = { vertical: 'middle', wrapText: true };
-    });
-    moneyColumns.forEach((col) => {
-      const cell = row.getCell(col);
-      cell.numFmt = '#,##0';
-      cell.alignment = { horizontal: 'right', vertical: 'middle' };
-    });
-  }
-
-  _applySheetPolish(ws) {
-    ws.eachRow((row) => {
-      row.eachCell((cell) => {
-        if (!cell.font) cell.font = { name: 'Calibri', size: 10 };
-      });
-    });
-    ws.pageSetup.printTitlesRows = '1:4';
-  }
-
-  _kodeLabel(row, kodeAnggarans) {
-    const kode = normalizeKode(row.kodeAnggaran);
-    const master = (kodeAnggarans || []).find((item) => normalizeKode(item.kodeAnggaran) === kode);
-    return master?.mataAnggaran || row.mataAnggaran || kode;
-  }
-
-  _kodeGroups(rows, kodeAnggarans, amountKey, prefix) {
-    const groups = new Map();
-    rows
-      .filter((row) => row.kodeAnggaran.startsWith(prefix) && toNumber(row[amountKey]) !== 0)
-      .forEach((row) => {
-        const kode = normalizeKode(row.kodeAnggaran);
-        if (!groups.has(kode)) {
-          groups.set(kode, {
-            kode,
-            mataAnggaran: this._kodeLabel(row, kodeAnggarans),
-            rows: [],
-            monthly: Array(12).fill(0),
-            total: 0,
-          });
-        }
-        const group = groups.get(kode);
-        const amount = toNumber(row[amountKey]);
-        group.rows.push(row);
-        group.monthly[row.tanggal.getMonth()] += amount;
-        group.total += amount;
-      });
-    return Array.from(groups.values()).sort((a, b) => a.kode.localeCompare(b.kode, undefined, { numeric: true }));
-  }
-
-  _writeDashboardSheet(workbook, rows, tahun) {
-    const ws = this._ensureSheet(workbook, 'DASHBOARD', THEME.blue);
-    ws.columns = [
-      { width: 24 }, { width: 20 }, { width: 20 }, { width: 20 }, { width: 20 }, { width: 28 },
-    ];
-    this._title(ws, `DASHBOARD KEUANGAN ${tahun}`, 'Ringkasan otomatis dari data Doorscrieft', 6, THEME.blue);
-
-    const totalP = rows.reduce((sum, row) => sum + row.penerimaan, 0);
-    const totalQ = rows.reduce((sum, row) => sum + row.pengeluaran, 0);
-    const saldo = totalP - totalQ;
-    ws.addRow(['Total Pemasukan', totalP, 'Total Pengeluaran', totalQ, 'Saldo Akhir', saldo]);
-    this._formatBody(ws, 4, 4, [2, 4, 6]);
-    ws.getRow(4).eachCell((cell, col) => {
-      cell.font = { name: 'Calibri', size: col % 2 === 1 ? 10 : 12, bold: true, color: { argb: col % 2 === 1 ? THEME.slate : THEME.navy } };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: col % 2 === 1 ? 'E2E8F0' : 'DBEAFE' } };
-      cell.alignment = { horizontal: col % 2 === 1 ? 'left' : 'right', vertical: 'middle' };
-    });
-    ws.addRow([]);
-
-    this._sectionRow(ws, 'ARUS KAS PER BULAN', 6, THEME.blue);
-    const header = ws.addRow(['Bulan', 'Pemasukan', 'Pengeluaran', 'Saldo Bulanan', 'Jumlah Transaksi', 'Catatan']);
-    this._styleHeader(header, THEME.blue);
-    for (let month = 0; month < 12; month++) {
-      const monthRows = rows.filter((row) => row.tanggal.getMonth() === month);
-      const p = monthRows.reduce((sum, row) => sum + row.penerimaan, 0);
-      const q = monthRows.reduce((sum, row) => sum + row.pengeluaran, 0);
-      ws.addRow([MONTHS[month], p, q, p - q, monthRows.length, '']);
-    }
-    this._formatBody(ws, 8, 19, [2, 3, 4]);
-
-    ws.addRow([]);
-    this._sectionRow(ws, 'KODE ANGGARAN TERBESAR', 6, THEME.slate);
-    const topHeader = ws.addRow(['Top Kode Pengeluaran', 'Mata Anggaran', 'Total', '', 'Top Kode Pemasukan', 'Total']);
-    this._styleHeader(topHeader, THEME.slate);
-    const topQ = this._kodeGroups(rows, [], 'pengeluaran', 'II.').sort((a, b) => b.total - a.total).slice(0, 10);
-    const topP = this._kodeGroups(rows, [], 'penerimaan', 'I.').sort((a, b) => b.total - a.total).slice(0, 10);
-    for (let i = 0; i < 10; i++) {
-      ws.addRow([
-        topQ[i]?.kode || '',
-        topQ[i]?.mataAnggaran || '',
-        topQ[i]?.total || null,
-        '',
-        topP[i] ? `${topP[i].kode} - ${topP[i].mataAnggaran}` : '',
-        topP[i]?.total || null,
-      ]);
-    }
-    this._formatBody(ws, 23, 32, [3, 6]);
-    this._applySheetPolish(ws);
-  }
-
-  _writePerbulanDetailSheet(workbook, sheetName, rows, kodeAnggarans, amountKey, prefix, tahun) {
-    const accent = amountKey === 'penerimaan' ? THEME.green : THEME.red;
-    const ws = this._ensureSheet(workbook, sheetName, accent);
-    ws.columns = [
-      { width: 18 }, { width: 38 },
-      ...Array.from({ length: 12 }, () => ({ width: 14 })),
-      { width: 16 }, { width: 14 },
-    ];
-    this._title(ws, `${sheetName} ${tahun}`, 'Rekap per bulan berdasarkan Kode Anggaran dari Doorscrieft', 16, accent);
-
-    this._sectionRow(ws, 'REKAP PER KODE ANGGARAN', 16, accent);
-    const header = ws.addRow(['Kode Anggaran', 'Mata Anggaran', ...MONTHS, 'Total', 'Jumlah Trx']);
-    this._styleHeader(header, accent);
-    const groups = this._kodeGroups(rows, kodeAnggarans, amountKey, prefix);
-    groups.forEach((group) => {
-      ws.addRow([group.kode, group.mataAnggaran, ...group.monthly, group.total, group.rows.length]);
-    });
-    const totalRow = ws.addRow(['TOTAL', '', ...Array.from({ length: 12 }, (_, i) => groups.reduce((sum, group) => sum + group.monthly[i], 0)), groups.reduce((sum, group) => sum + group.total, 0), groups.reduce((sum, group) => sum + group.rows.length, 0)]);
-    this._styleTotalRow(totalRow, Array.from({ length: 13 }, (_, i) => i + 3), amountKey === 'penerimaan' ? THEME.lightGreen : THEME.lightRed);
-    this._formatBody(ws, 6, ws.rowCount - 1, Array.from({ length: 13 }, (_, i) => i + 3));
-
-    ws.addRow([]);
-    this._sectionRow(ws, 'DETAIL TRANSAKSI', 6, accent);
-    const detailHeader = ws.addRow(['No', 'Tanggal', 'Kode Anggaran', 'Mata Anggaran', 'Uraian', amountKey === 'penerimaan' ? 'Penerimaan' : 'Pengeluaran']);
-    this._styleHeader(detailHeader, accent);
-    rows
-      .filter((row) => row.kodeAnggaran.startsWith(prefix) && toNumber(row[amountKey]) !== 0)
-      .forEach((row) => ws.addRow([row.no || '', row.tanggal, row.kodeAnggaran, this._kodeLabel(row, kodeAnggarans), row.uraian || '', row[amountKey]]));
-    ws.getColumn(2).numFmt = 'dd mmmm yyyy';
-    this._formatBody(ws, detailHeader.number + 1, ws.rowCount, [6]);
-    this._applySheetPolish(ws);
-  }
-
-  _writeKomponenSheet(workbook, sheetName, rows, kodeAnggarans, amountKey, prefix, tahun) {
-    const accent = amountKey === 'penerimaan' ? THEME.green : THEME.red;
-    const ws = this._ensureSheet(workbook, sheetName, accent);
-    ws.columns = [
-      { width: 18 }, { width: 42 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 18 },
-      { width: 16 }, { width: 40 }, { width: 18 },
-    ];
-    this._title(ws, `${sheetName} ${tahun}`, 'Detail transaksi per mata anggaran', 9, accent);
-
-    this._sectionRow(ws, 'RINGKASAN MATA ANGGARAN', 9, accent);
-    const header = ws.addRow(['Kode Anggaran', 'Mata Anggaran', 'Total', 'Jumlah Trx', 'Rata-rata', 'Terakhir', 'No', 'Uraian Terakhir', 'Nilai Terakhir']);
-    this._styleHeader(header, accent);
-    const groups = this._kodeGroups(rows, kodeAnggarans, amountKey, prefix);
-    groups.forEach((group) => {
-      const sorted = [...group.rows].sort((a, b) => b.tanggal - a.tanggal || String(b.no || '').localeCompare(String(a.no || ''), undefined, { numeric: true }));
-      const latest = sorted[0];
-      ws.addRow([
-        group.kode,
-        group.mataAnggaran,
-        group.total,
-        group.rows.length,
-        group.rows.length ? group.total / group.rows.length : 0,
-        latest?.tanggal || null,
-        latest?.no || '',
-        latest?.uraian || '',
-        latest ? latest[amountKey] : null,
-      ]);
-    });
-    this._formatBody(ws, 6, ws.rowCount, [3, 5, 9]);
-    ws.getColumn(6).numFmt = 'dd mmmm yyyy';
-
-    ws.addRow([]);
-    this._sectionRow(ws, 'RINCIAN TRANSAKSI', 7, accent);
-    const detailHeader = ws.addRow(['Kode Anggaran', 'Mata Anggaran', 'No', 'Tanggal', 'Uraian', 'Penerimaan', 'Pengeluaran']);
-    this._styleHeader(detailHeader, accent);
-    groups.forEach((group) => {
-      group.rows
-        .sort((a, b) => a.tanggal - b.tanggal || String(a.no || '').localeCompare(String(b.no || ''), undefined, { numeric: true }))
-        .forEach((row) => ws.addRow([group.kode, group.mataAnggaran, row.no || '', row.tanggal, row.uraian || '', row.penerimaan || null, row.pengeluaran || null]));
-    });
-    ws.getColumn(4).numFmt = 'dd mmmm yyyy';
-    this._formatBody(ws, detailHeader.number + 1, ws.rowCount, [6, 7]);
-    this._applySheetPolish(ws);
-  }
-
-  _writeRekonsiliasiSheet(workbook, rows, kodeAnggarans, tahun) {
-    const ws = this._ensureSheet(workbook, 'REKONSILIASI', THEME.amber);
-    ws.columns = [
-      { width: 16 }, { width: 18 }, { width: 40 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 16 },
-    ];
-    this._title(ws, `REKONSILIASI ${tahun}`, 'Perbandingan pemasukan dan pengeluaran per bulan serta kode anggaran', 7, THEME.amber);
-
-    this._sectionRow(ws, 'REKAP PER BULAN', 7, THEME.amber);
-    const monthHeader = ws.addRow(['Bulan', 'Pemasukan', 'Pengeluaran', 'Saldo', 'Jumlah Trx Masuk', 'Jumlah Trx Keluar', 'Status']);
-    this._styleHeader(monthHeader, THEME.amber);
-    for (let month = 0; month < 12; month++) {
-      const monthRows = rows.filter((row) => row.tanggal.getMonth() === month);
-      const p = monthRows.reduce((sum, row) => sum + row.penerimaan, 0);
-      const q = monthRows.reduce((sum, row) => sum + row.pengeluaran, 0);
-      ws.addRow([MONTHS[month], p, q, p - q, monthRows.filter((r) => r.penerimaan !== 0).length, monthRows.filter((r) => r.pengeluaran !== 0).length, p - q >= 0 ? 'Saldo Positif' : 'Saldo Negatif']);
-    }
-    this._formatBody(ws, 6, 17, [2, 3, 4]);
-
-    ws.addRow([]);
-    this._sectionRow(ws, 'REKAP PER KODE ANGGARAN', 7, THEME.slate);
-    const kodeHeader = ws.addRow(['Kode Anggaran', 'Mata Anggaran', 'Pemasukan', 'Pengeluaran', 'Saldo', 'Jumlah Trx', 'Jenis Dominan']);
-    this._styleHeader(kodeHeader, THEME.slate);
-    const map = new Map();
-    rows.forEach((row) => {
-      const kode = normalizeKode(row.kodeAnggaran);
-      if (!kode) return;
-      if (!map.has(kode)) {
-        map.set(kode, { kode, mataAnggaran: this._kodeLabel(row, kodeAnggarans), p: 0, q: 0, count: 0 });
       }
-      const entry = map.get(kode);
-      entry.p += row.penerimaan;
-      entry.q += row.pengeluaran;
-      entry.count += 1;
-    });
-    Array.from(map.values()).sort((a, b) => a.kode.localeCompare(b.kode, undefined, { numeric: true })).forEach((entry) => {
-      ws.addRow([entry.kode, entry.mataAnggaran, entry.p, entry.q, entry.p - entry.q, entry.count, entry.p >= entry.q ? 'Pemasukan' : 'Pengeluaran']);
-    });
-    this._formatBody(ws, kodeHeader.number + 1, ws.rowCount, [3, 4, 5]);
-    this._applySheetPolish(ws);
-  }
-
-  _writeSubSeksiDetailSheet(workbook, rows, subSeksis, tahun) {
-    const ws = this._ensureSheet(workbook, 'SUB SEKSI', THEME.blue);
-    ws.columns = [
-      { width: 18 }, { width: 42 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 14 }, { width: 14 },
-    ];
-    this._title(ws, `SUB SEKSI ${tahun}`, 'Rekap sub seksi berdasarkan prefix Kode Anggaran dari Doorscrieft', 7, THEME.blue);
-    this._sectionRow(ws, 'REKAP SUB SEKSI', 7, THEME.blue);
-    const header = ws.addRow(['Kode', 'Nama', 'Penerimaan', 'Pengeluaran', 'Saldo', 'Jumlah Trx', 'Jenis']);
-    this._styleHeader(header, THEME.blue);
-
-    const source = Array.isArray(subSeksis) ? subSeksis : [];
-    source.forEach((sub) => {
-      const children = sub.anak?.length ? sub.anak : [{ kode: sub.kode, nama: sub.nama }];
-      const subRows = rows.filter((row) => children.some((child) => row.kodeAnggaran.startsWith(normalizeKode(child.kode))));
-      const p = subRows.reduce((sum, row) => sum + row.penerimaan, 0);
-      const q = subRows.reduce((sum, row) => sum + row.pengeluaran, 0);
-      ws.addRow([normalizeKode(sub.kode), sub.nama || '', p, q, p - q, subRows.length, normalizeKode(sub.kode).startsWith('II.') ? 'Pengeluaran' : 'Pendapatan']);
-      children.forEach((child) => {
-        if (normalizeKode(child.kode) === normalizeKode(sub.kode)) return;
-        const childRows = rows.filter((row) => row.kodeAnggaran.startsWith(normalizeKode(child.kode)));
-        const cp = childRows.reduce((sum, row) => sum + row.penerimaan, 0);
-        const cq = childRows.reduce((sum, row) => sum + row.pengeluaran, 0);
-        ws.addRow([normalizeKode(child.kode), `  ${child.nama || ''}`, cp, cq, cp - cq, childRows.length, normalizeKode(child.kode).startsWith('II.') ? 'Pengeluaran' : 'Pendapatan']);
-      });
-    });
-    this._formatBody(ws, 6, ws.rowCount, [3, 4, 5]);
-
-    ws.addRow([]);
-    this._sectionRow(ws, 'DETAIL TRANSAKSI SUB SEKSI', 8, THEME.slate);
-    const detailHeader = ws.addRow(['Kode Sub Seksi', 'No', 'Tanggal', 'Kode Anggaran', 'Mata Anggaran', 'Uraian', 'Penerimaan', 'Pengeluaran']);
-    this._styleHeader(detailHeader, THEME.slate);
-    rows.forEach((row) => {
-      const sub = source.find((item) => row.kodeAnggaran.startsWith(normalizeKode(item.kode)) || (item.anak || []).some((child) => row.kodeAnggaran.startsWith(normalizeKode(child.kode))));
-      ws.addRow([sub ? normalizeKode(sub.kode) : '', row.no || '', row.tanggal, row.kodeAnggaran, row.mataAnggaran || '', row.uraian || '', row.penerimaan || null, row.pengeluaran || null]);
-    });
-    ws.getColumn(3).numFmt = 'dd mmmm yyyy';
-    this._formatBody(ws, detailHeader.number + 1, ws.rowCount, [7, 8]);
-    this._applySheetPolish(ws);
-  }
-
-  _writeBatangTubuhDetailSheet(workbook, rows, batangTubuhs, tahun) {
-    const ws = this._ensureSheet(workbook, 'BATANG TUBUH', THEME.navy);
-    ws.columns = [
-      { width: 18 }, { width: 46 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 },
-    ];
-    this._title(ws, `BATANG TUBUH ${tahun}`, 'Dianggarkan dan realisasi dari Doorscrieft per kode anggaran', 7, THEME.navy);
-    this._sectionRow(ws, 'ANGGARAN DAN REALISASI', 7, THEME.navy);
-    const header = ws.addRow(['Kode Anggaran', 'Mata Anggaran', 'Sub Seksi', 'Dianggarkan', 'Realisasi', 'Lebih/Kurang', 'Jumlah Trx']);
-    this._styleHeader(header, THEME.navy);
-
-    const source = Array.isArray(batangTubuhs) ? batangTubuhs : [];
-    source.forEach((bt) => {
-      ws.addRow([normalizeKode(bt.kode), bt.nama || '', bt.subSeksiNama || '', '', '', '', '']);
-      const parentRow = ws.getRow(ws.rowCount);
-      this._styleTotalRow(parentRow, [4, 5, 6], 'E2E8F0');
-      (bt.detailRows || []).forEach((detail) => {
-        const kode = normalizeKode(detail.kode);
-        const detailRows = rows.filter((row) => row.kodeAnggaran === kode);
-        const realisasi = detailRows.reduce((sum, row) => sum + row.penerimaan + row.pengeluaran, 0);
-        const dianggarkan = toNumber(detail.dianggarkan);
-        ws.addRow([kode, detail.nama || '', bt.subSeksiNama || '', dianggarkan || null, realisasi || null, dianggarkan - realisasi, detailRows.length]);
-      });
-    });
-    this._formatBody(ws, 6, ws.rowCount, [4, 5, 6]);
-    this._applySheetPolish(ws);
-  }
-
-  _writePengaturanSheet(workbook, config, rows, kodeAnggarans, subSeksis, batangTubuhs, tahun) {
-    const ws = this._ensureSheet(workbook, 'PENGATURAN', THEME.slate);
-    ws.columns = [{ width: 30 }, { width: 54 }];
-    this._title(ws, `PENGATURAN EXPORT ${tahun}`, 'Snapshot identitas aplikasi dan sumber data export', 2, THEME.slate);
-
-    this._sectionRow(ws, 'IDENTITAS DAN RINGKASAN EXPORT', 2, THEME.slate);
-    const header = ws.addRow(['Item', 'Nilai']);
-    this._styleHeader(header, THEME.slate);
-    const totalP = rows.reduce((sum, row) => sum + row.penerimaan, 0);
-    const totalQ = rows.reduce((sum, row) => sum + row.pengeluaran, 0);
-    [
-      ['Nama Aplikasi', config.appName || 'Aplikasi Keuangan'],
-      ['Subjudul Aplikasi', config.appSubtitle || ''],
-      ['Nama Gereja', config.namaGereja || 'Gereja Protestan Maluku'],
-      ['Klasis', config.klasis || 'KLASIS PULAU AMBON TIMUR'],
-      ['Jemaat', config.namaJemaat || 'JEMAAT GPM SULI'],
-      ['Tahun Export', tahun],
-      ['Tanggal Export', new Date()],
-      ['Jumlah Transaksi Doorscrieft', rows.length],
-      ['Jumlah Kode Anggaran Master', Array.isArray(kodeAnggarans) ? kodeAnggarans.length : 0],
-      ['Jumlah Sub Seksi', Array.isArray(subSeksis) ? subSeksis.length : 0],
-      ['Jumlah Batang Tubuh', Array.isArray(batangTubuhs) ? batangTubuhs.length : 0],
-      ['Total Pemasukan', totalP],
-      ['Total Pengeluaran', totalQ],
-      ['Saldo Akhir', totalP - totalQ],
-    ].forEach((row) => ws.addRow(row));
-    ws.getColumn(2).numFmt = '#,##0';
-    ws.getCell(11, 2).numFmt = 'dd mmmm yyyy hh:mm';
-    this._formatBody(ws, 6, ws.rowCount, [2]);
-    this._applySheetPolish(ws);
-  }
-
-  _writeRealisasiPerbulan(ws, rows, tahun) {
-    if (!ws) return;
-    for (let i = 0; i < 12; i++) {
-      const r = 11 + i;
-      ws.getCell(r, 1).value = i + 1;
-      ws.getCell(r, 2).value = `${MONTHS[i]} ${tahun}`;
-      ws.getCell(r, 3).value = this._monthTotal(rows, i, 'penerimaan');
-      ws.getCell(r, 4).value = this._monthTotal(rows, i, 'pengeluaran');
-      ws.getCell(r, 5).value = 0;
-      ws.getCell(r, 6).value = 0;
-    }
-  }
-
-  _writeSubSeksi(ws, rows, subSeksis) {
-    if (!ws || !Array.isArray(subSeksis) || subSeksis.length === 0) return;
-    safeUnmerge(ws, 'A10:J200');
-
-    let r = 10;
-    let no = 1;
-    for (let i = r; i <= Math.max(ws.rowCount, 80); i++) {
-      for (let c = 1; c <= 10; c++) ws.getCell(i, c).value = null;
-    }
-
-    subSeksis.forEach((sub) => {
-      r = this._writeSubSeksiLine(ws, r, no++, sub.kode, sub.nama, rows, true);
-      (sub.batangTubuh || []).forEach((bt) => {
-        r = this._writeSubSeksiLine(ws, r, no++, bt.kode, bt.nama, rows, false);
-      });
-    });
-  }
-
-  _writeSubSeksiLine(ws, r, no, kode, nama, rows, bold) {
-    const cleaned = normalizeKode(kode);
-    const pSem1 = this._sumByKode(rows, cleaned, 'penerimaan', 0, 5);
-    const pSem2 = this._sumByKode(rows, cleaned, 'penerimaan', 6, 11);
-    const qSem1 = this._sumByKode(rows, cleaned, 'pengeluaran', 0, 5);
-    const qSem2 = this._sumByKode(rows, cleaned, 'pengeluaran', 6, 11);
-    const values = [no, cleaned, nama || '', pSem1, pSem2, pSem1 + pSem2, qSem1, qSem2, qSem1 + qSem2, ''];
-    values.forEach((value, idx) => {
-      const cell = ws.getCell(r, idx + 1);
-      cell.value = value || (idx > 2 ? null : value);
-      if (bold) cell.font = { ...(cell.font || {}), bold: true };
-    });
-    return r + 1;
-  }
-
-  _writeBatangTubuh(ws, rows, batangTubuhs, tahun) {
-    if (!ws || !Array.isArray(batangTubuhs) || batangTubuhs.length === 0) return;
-    const detailByKode = new Map();
-    batangTubuhs.forEach((item) => {
-      if (Array.isArray(item.detailRows)) {
-        item.detailRows.forEach((detail) => detailByKode.set(normalizeKode(detail.kode), detail));
+      for (let kolom = 1; kolom <= 6; kolom += 1) sheet.mergeCellsWithoutStyle(awal + 4, kolom, awal + 5, kolom);
+      if (urutan === 0) sheet.getCell(awal, 2).value = jenis === 'penerimaan' ? 'A. PENDAPATAN' : 'B. PENGELUARAN';
+      sheet.getCell(awal, 6).value = item.kode;
+      sheet.getCell(awal + 1, 6).value = item.nama;
+      sheet.getCell(awal + 2, 6).value = anggaran.get(item.kode) || 0;
+      const kurangLebih = sheet.getCell(awal + 3, 6);
+      kurangLebih.value = { formula: `E${total}-F${awal + 2}` };
+      kurangLebih.font = { ...kurangLebih.font, color: { theme: 1 } };
+      selKurangLebih.push(kurangLebih.address);
+      for (let index = 0; index < jumlahBaris; index += 1) {
+        const baris = mulai + index;
+        const row = isi[index];
+        gaya(baris, index === 0 ? 9 : 10);
+        const kunci = `$F$${awal}&$A${baris}`;
+        sheet.getCell(baris, 1).value = index + 1;
+        [row?.no || '', row?.tanggal || '', row?.uraian || ''].forEach((hasil, kolom) => {
+          sheet.getCell(baris, 2 + kolom).value = { formula: cari(kunci, 2 + kolom), result: hasil };
+        });
+        sheet.getCell(baris, 5).value = { formula: cari(kunci, kolomJumlah), result: row ? row[jenis] : '' };
       }
-
-      (item.batangTubuh || []).forEach((bt) => {
-        (bt.detailRows || []).forEach((detail) => detailByKode.set(normalizeKode(detail.kode), detail));
-      });
+      gaya(total, 11);
+      sheet.getCell(total, 4).value = 'Jumlah';
+      sheet.getCell(total, 5).value = { formula: `SUM(E${mulai}:E${akhir})` };
+      awal = total + 4;
     });
+    // Format bersyarat, supaya warnanya ikut berubah kalau angkanya diubah di Excel.
+    const warnai = (operator, argb, priority) => ({ type: 'cellIs', operator, formulae: [0], priority, style: { font: { color: { argb } } } });
+    sheet.addConditionalFormatting({
+      ref: selKurangLebih.join(' '),
+      rules: [warnai('lessThan', WARNA_KURANG, 1), warnai('greaterThan', WARNA_LEBIH, 2)],
+    });
+    return tahun;
+  }
 
-    for (let r = 10; r <= ws.rowCount; r++) {
-      const kode = normalizeKode(ws.getCell(r, 1).value);
+  async _tulisSubSeksi(workbook, config, rows, tahun) {
+    const buffer = await new SubSeksiExportService({ templatePath: this.mappingPath, databasePath: this.subSeksiDbPath })
+      .export({ tahun, doorscrieftTransaksis: config.doorscrieftTransaksis || [] });
+    const sumber = new ExcelJS.Workbook();
+    await sumber.xlsx.load(buffer);
+    const sheet = salinSheet(sumber.worksheets[0], workbook, 'SUB SEKSI');
+    for (let baris = 10; baris < 55; baris += 1) {
+      const kode = rapikanKode(sheet.getCell(`B${baris}`).value);
       if (!kode) continue;
-      const detail = detailByKode.get(kode);
-      const dianggarkan = detail ? toNumber(detail.dianggarkan) : toNumber(ws.getCell(r, 3).value);
-      const realisasi = this._sumByKode(rows, kode, kode.startsWith('II.') ? 'pengeluaran' : 'penerimaan', 0, 11);
-      ws.getCell(r, 3).value = dianggarkan || null;
-      ws.getCell(r, 4).value = realisasi || null;
-      ws.getCell(r, 5).value = { formula: `C${r}-D${r}` };
+      const pasangan = kode.startsWith('II.') ? kode.slice(1) : `I${kode}`;
+      const [masuk, keluar] = kode.startsWith('II.') ? [pasangan, kode] : [kode, pasangan];
+      [['D', 'penerimaan', masuk, 0], ['E', 'penerimaan', masuk, 6], ['G', 'pengeluaran', keluar, 0], ['H', 'pengeluaran', keluar, 6]]
+        .forEach(([kolom, jenis, kodeJenis, awal]) => this._hidupkan(sheet.getCell(`${kolom}${baris}`), rows, jenis, kodeJenis, `"${kodeJenis}"`, tahun, awal, awal + 6));
     }
-
-    ws.getCell(7, 3).value = `DIANGGARKAN ${tahun}`;
-    ws.getCell(7, 4).value = `REALISASI ${tahun}`;
-    ws.getCell(8, 3).value = `DIANGGARKAN ${tahun}`;
-    ws.getCell(8, 4).value = `REALISASI ${tahun}`;
   }
 
-  _monthTotal(rows, month, key) {
-    return rows
-      .filter((row) => row.tanggal.getMonth() === month)
-      .reduce((sum, row) => sum + toNumber(row[key]), 0);
+  async _sumberBatangTubuh(config, tahun) {
+    this.urutanLembar = config.urutanLembar;
+    const exporter = new BatangTubuhExportService({ templatePath: this.mappingPath, logoPath: this.logoPath });
+    const buffer = await exporter.export([], {
+      tahun: String(tahun),
+      namaGereja: config.namaGereja,
+      klas: config.klasis,
+      jemaat: config.namaJemaat,
+      batangTubuhs: config.batangTubuhs || [],
+      doorscrieftTransaksis: config.doorscrieftTransaksis || [],
+    });
+    this.kodeTidakMasuk = [...(exporter.kodeTidakMasuk || [])].map(keMal);
+    const sumber = new ExcelJS.Workbook();
+    await sumber.xlsx.load(buffer);
+    return sumber.worksheets[0];
   }
 
-  _sumByKode(rows, kode, key, startMonth, endMonth) {
-    if (!kode) return 0;
-    return rows
-      .filter((row) => row.kodeAnggaran.startsWith(kode) && row.tanggal.getMonth() >= startMonth && row.tanggal.getMonth() <= endMonth)
-      .reduce((sum, row) => sum + toNumber(row[key]), 0);
+  _tulisBatangTubuh(workbook, sumber, rows, tahun) {
+    const sheet = salinSheet(sumber, workbook, 'BATANG TUBUH');
+    for (let baris = 10; baris <= sheet.rowCount; baris += 1) {
+      const kode = rapikanKode(sheet.getCell(`A${baris}`).value).replace(/^1\./, 'I.');
+      if (!kode) continue;
+      const jenis = kode.startsWith('II.') ? 'pengeluaran' : 'penerimaan';
+      this._hidupkan(sheet.getCell(`D${baris}`), rows, jenis, kode, `"${kode}"`, tahun, 0, 12);
+    }
+  }
+
+  /** Ganti angka dengan rumus ke DOORSCRIEFT, hanya kalau hasilnya persis sama. */
+  _hidupkan(cell, rows, jenis, kode, selKode, tahun, awal, akhir) {
+    if (typeof cell.value !== 'number' || cell.value === 0) return;
+    const hasil = this._jumlah(rows, jenis, kode, awal, akhir);
+    if (Math.abs(hasil - cell.value) < 0.5) cell.value = { formula: this._rumusJumlah(jenis, selKode, tahun, awal, akhir), result: hasil };
+  }
+
+  _tulisDatabase(workbook, template, kodeAnggarans) {
+    const contoh = template.getWorksheet('DATA BASE');
+    const sheet = salinSheet(contoh, workbook, 'DATA BASE');
+    sheet.getColumn(3).width = 70;
+    sheet.getCell('C1').value = 'MATA ANGGARAN';
+    sheet.getCell('C1').style = salinStyle(contoh.getCell('B1').style);
+    sheet.getCell('C2').style = salinStyle(contoh.getCell('B2').style);
+    sheet.mergeCellsWithoutStyle('C1:C2');
+    kodeAnggarans.forEach((item, index) => {
+      const baris = 3 + index;
+      [index + 1, keMal(item.kodeAnggaran), item.mataAnggaran || ''].forEach((value, kolom) => {
+        const cell = sheet.getCell(baris, kolom + 1);
+        cell.style = salinStyle(contoh.getCell(3, Math.min(kolom + 1, 2)).style);
+        cell.value = value;
+      });
+    });
+  }
+
+  _sisakanSatuSheet(workbook, nama) {
+    const sheet = workbook.getWorksheet(nama);
+    sheet.eachRow((row) => row.eachCell((cell) => {
+      if (cell.isMerged && cell.master !== cell) return;
+      if (cell.formula && cell.formula.includes('!')) cell.value = cell.result === '' ? null : cell.result;
+    }));
+    [...workbook.worksheets].filter((item) => item !== sheet).forEach((item) => workbook.removeWorksheet(item.id));
   }
 }
 
-module.exports = { FullWorkbookExportService, TEMPLATE_NAME };
+module.exports = { FullWorkbookExportService, TEMPLATE_NAME, URUTAN_SHEET, salinSheet };

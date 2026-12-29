@@ -33,6 +33,30 @@ export type RekonKlasisData = {
   impor: Record<string, RekonImportData>;
 };
 
+type SumberPenetapan = {
+  batangTubuhAnggaranByYear: Record<string, Record<string, number>>;
+  doorscrieftTransaksis: { tanggal: Date | string; kodeAnggaran?: string; penerimaan?: number }[];
+  rekonKlasis: RekonKlasisData;
+};
+
+/** Angka APB-G yang ditetapkan menurut data aplikasi, dan pendapatan murni dua tahun lalu. */
+export function hitungPenetapanRekon({ batangTubuhAnggaranByYear, doorscrieftTransaksis, rekonKlasis }: SumberPenetapan, tahun: number): PenetapanRekon {
+  const anggaran = Object.entries(batangTubuhAnggaranByYear[String(tahun)] || {});
+  const jumlahAnggaran = (awalan: string) => anggaran
+    .filter(([kode]) => kode === awalan || kode.startsWith(awalan + '.'))
+    .reduce((total, [, nilai]) => total + (Number(nilai) || 0), 0);
+  const murniDariTransaksi = doorscrieftTransaksis
+    .filter((t) => new Date(t.tanggal).getFullYear() === tahun - 2 && /^I\.[1-5]/.test(t.kodeAnggaran || ''))
+    .reduce((total, t) => total + Number(t.penerimaan || 0), 0);
+  const tersimpan = rekonKlasis.tahunan[String(tahun)];
+  const lama = rekonKlasis.penetapan[String(tahun)];
+  return {
+    pendapatan: jumlahAnggaran('I') || tersimpan?.dianggarkanPendapatan || lama?.pendapatan || 0,
+    belanja: jumlahAnggaran('II') || tersimpan?.dianggarkanPengeluaran || lama?.belanja || 0,
+    pendapatanMurniTahunLalu: rekonKlasis.tahunan[String(tahun - 2)]?.pemasukanMurni || murniDariTransaksi || lama?.pendapatanMurniTahunLalu || 0,
+  };
+}
+
 export function rekonKosong(): RekonKlasisData {
   return { tahunan: {}, penetapan: {}, impor: {} };
 }

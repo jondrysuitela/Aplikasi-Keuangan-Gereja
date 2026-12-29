@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/PageHeader';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { AppStateMessage } from '@/components/AppStateMessage';
+import { ImporWorkbookTahunan } from '@/components/ImporWorkbookTahunan';
 import { getElectronAPI } from '@/lib/electron';
 import { createAutoBackup, listProjectBackups, mulaiProjectBaru, restoreSnapshotData, saveProjectBackup, stringifyProjectSnapshot, type ProjectBackupInfo } from '@/lib/projectSnapshot';
 import { can } from '@/lib/permissions';
@@ -289,6 +290,7 @@ export function ProjectHomePage() {
                 <FilePlus2 className='mr-2 h-4 w-4' /> Baru
               </Button>
             </div>
+            <ImporWorkbookTahunan />
           </CardContent>
         </Card>
 

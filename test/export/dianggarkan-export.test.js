@@ -18,7 +18,7 @@ function findLeafCode(worksheet) {
 }
 
 describe('DianggarkanExportService', () => {
-  it('should export RAPB format with detail in keterangan column', async () => {
+  it('should export RAPB format with one row per program and rincian', async () => {
     const templatePath = getTemplatePath();
     const templateWorkbook = new ExcelJS.Workbook();
     await templateWorkbook.xlsx.readFile(templatePath);
@@ -78,38 +78,31 @@ describe('DianggarkanExportService', () => {
     assert(worksheet, 'BATANG TUBUH output sheet should exist');
 
     assert.strictEqual(getCellText(worksheet.getCell('A5')), 'RANCANGAN ANGGARAN PENDAPATAN DAN BELANJA TAHUN 2026');
-    assert.strictEqual(getCellText(worksheet.getCell('C7')), 'REALISASI 2025');
-    assert.strictEqual(getCellText(worksheet.getCell('D7')), 'DIANGGARKAN 2026');
+    assert.strictEqual(getCellText(worksheet.getCell('C7')), 'REALISASI TAHUN 2025');
+    assert.strictEqual(getCellText(worksheet.getCell('D7')), 'DIANGGARKAN TAHUN 2026');
     assert.strictEqual(getCellText(worksheet.getCell('E7')), 'KETERANGAN');
     assert.strictEqual(worksheet.getColumn(5).hidden, false);
-    assert.strictEqual(worksheet.getColumn(6).hidden, true);
+    assert.strictEqual(getCellText(worksheet.getCell('F7')), 'JUMLAH');
+    assert.strictEqual(worksheet.getColumn(6).hidden, false);
 
     const outputRowNumber = findRowByCode(worksheet, 'A', leaf.code);
     assert(outputRowNumber > 0, `Expected code ${leaf.code} to appear in output worksheet`);
     assert.strictEqual(getCellText(worksheet.getCell(`C${outputRowNumber}`)), '');
     assert.strictEqual(getCellText(worksheet.getCell(`D${outputRowNumber}`)), '500000');
-    const keterangan = getCellText(worksheet.getCell(`E${outputRowNumber}`));
-    assert(keterangan.includes('Pelayanan Mingguan'));
-    assert(!keterangan.includes('Program:'));
-    assert(keterangan.includes('Narasumber = Rp250.000'));
-    assert(keterangan.includes('Transport'));
-    assert(!keterangan.includes('Pelayanan Anak'));
-    const keteranganValue = worksheet.getCell(`E${outputRowNumber}`).value;
-    assert(Array.isArray(keteranganValue.richText));
-    assert.strictEqual(keteranganValue.richText[0].text, 'Pelayanan Mingguan');
-    assert.strictEqual(keteranganValue.richText[0].font.bold, true);
-    assert(!keteranganValue.richText.some((part) => String(part.text || '').includes('Narasumber') && part.font?.bold));
-    const nextKeterangan = getCellText(worksheet.getCell(`E${outputRowNumber + 1}`));
-    assert(nextKeterangan.includes('Pelayanan Anak'));
-    assert(nextKeterangan.includes('Bahan ajar'));
-    const nextKeteranganValue = worksheet.getCell(`E${outputRowNumber + 1}`).value;
-    assert(Array.isArray(nextKeteranganValue.richText));
-    assert.strictEqual(nextKeteranganValue.richText[0].text, 'Pelayanan Anak');
-    assert.strictEqual(nextKeteranganValue.richText[0].font.bold, true);
-    assert.strictEqual(getCellText(worksheet.getCell(`A${outputRowNumber + 1}`)), '');
-    assert.strictEqual(getCellText(worksheet.getCell(`C${outputRowNumber + 1}`)), '');
-    assert.strictEqual(getCellText(worksheet.getCell(`D${outputRowNumber + 1}`)), '');
-    assert.strictEqual(getCellText(worksheet.getCell(`F${outputRowNumber}`)), '');
+    const baris = Array.from({ length: 6 }, (_, index) => {
+      const row = outputRowNumber + index;
+      const cell = worksheet.getCell(`E${row}`);
+      return [getCellText(cell), Boolean(cell.font?.bold), worksheet.getCell(`F${row}`).value];
+    });
+    assert.deepStrictEqual(baris, [
+      ['Pelayanan Mingguan', true, null],
+      ['Narasumber = Rp250.000', false, 250000],
+      ['Transport', false, 250000],
+      ['', false, null],
+      ['Pelayanan Anak', true, null],
+      ['Bahan ajar', false, 100000],
+    ]);
+    ['A', 'C', 'D'].forEach((kolom) => assert.strictEqual(getCellText(worksheet.getCell(`${kolom}${outputRowNumber + 1}`)), ''));
   });
 });
 

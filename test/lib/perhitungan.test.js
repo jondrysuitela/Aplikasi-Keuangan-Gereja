@@ -156,7 +156,7 @@ describe('Data Rekon Klasis', () => {
     const { RekonKlasisExportService } = require('../../electron/services/rekon-klasis-export');
     const XLSX = require('xlsx-js-style');
     const maret = { murniPendapatan: 9000000, murniBelanja: 7000000, ukpPendapatan: 300000, ukpBelanja: 200000, dana30: 1500000, danaYppk1: 50000, danaPendamping: 400000 };
-    const workbook = await new RekonKlasisExportService().export({
+    const workbook = await new RekonKlasisExportService({ templatePath: path.join(__dirname, '..', '..', 'data', 'template-export-keuangan.xlsx') }).export({
       tahun: 2026, penetapanPendapatan: 370000000, penetapanBelanja: 285000000, pendapatanMurniTahunLalu: 120000000, bulanan: { 3: maret },
     });
     const sheet = XLSX.read(await workbook.xlsx.writeBuffer(), { type: 'buffer' }).Sheets.REKON;

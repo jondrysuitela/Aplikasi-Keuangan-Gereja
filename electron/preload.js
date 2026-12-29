@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   loadBatangTubuh: () => ipcRenderer.invoke('batangTubuh:load'),
   saveBatangTubuh: (items) => ipcRenderer.invoke('batangTubuh:save', items),
   exportBatangTubuh: (config) => ipcRenderer.invoke('batangTubuh:export', config),
+  previewRancangan: () => ipcRenderer.invoke('dianggarkan:previewImport'),
   exportDianggarkan: (config) => ipcRenderer.invoke('dianggarkan:export', config),
   importBatangTubuhPreview: (opts) => ipcRenderer.invoke('batangTubuh:importPreview', opts),
   importBatangTubuh: (opts) => ipcRenderer.invoke('batangTubuh:import', opts),
@@ -60,6 +61,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Doorscrieft (still from Excel for now)
   loadDoorscrieft: () => ipcRenderer.invoke('excel:loadDoorscrieft'),
   exportDoorscrieftToExcel: (data) => ipcRenderer.invoke('excel:exportDoorscrieft', data),
+  previewWorkbookTahunan: (options) => ipcRenderer.invoke('workbook:previewTahunan', options),
   previewDoorscrieftImport: (options) => ipcRenderer.invoke('excel:previewDoorscrieftImport', options),
   importDoorscrieftFromExcel: (options) => ipcRenderer.invoke('excel:importDoorscrieft', options),
   exportLaporanSemester: (config) => ipcRenderer.invoke('excel:exportLaporanSemester', config),

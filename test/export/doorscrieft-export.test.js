@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { describe, it } = require('node:test');
+const JSZip = require('module').createRequire(require.resolve('exceljs'))('jszip');
 const { DoorscrieftExportService } = require('../../electron/services/doorscrieft-export');
 const { getTemplatePath, loadWorkbookFromBuffer, getCellFormula, getNumberValue } = require('./helpers');
 
@@ -51,6 +52,22 @@ describe('DoorscrieftExportService', () => {
     assert.strictEqual(getCellFormula(worksheet.getCell('E31')), 'E30+E28');
     assert.strictEqual(getCellFormula(worksheet.getCell('F31')), 'F30+F28');
     assert.strictEqual(getCellFormula(worksheet.getCell('C33')), 'E31-F31');
+  });
+
+  it('mencetak satu halaman untuk tiap lembar', async () => {
+    const lembars = Array.from({ length: 4 }, (_, bulan) => ({ bulan, rows: [{ no: '1', tanggal: new Date(2026, bulan, 1), uraian: 'x', kodeAnggaran: 'I.2.3.01', penerimaan: 1, pengeluaran: 0 }] }));
+    const buffer = await new DoorscrieftExportService({ templatePath: getTemplatePath() }).export({ tahun: 2026, lembars });
+    const sheet = (await loadWorkbookFromBuffer(buffer)).worksheets[0];
+    // ExcelJS menulis batas halaman tetapi tidak membacanya kembali.
+    const xml = await (await JSZip.loadAsync(buffer)).file(/worksheets\/sheet\d+\.xml$/)[0].async('string');
+    const batas = xml.match(/<rowBreaks[\s\S]*?<\/rowBreaks>/)[0];
+    assert.deepStrictEqual([...batas.matchAll(/ id="(\d+)"/g)].map((item) => Number(item[1])), [34, 68, 102]);
+    assert.strictEqual(sheet.pageSetup.printArea, 'A1:F136');
+    assert.strictEqual(sheet.pageSetup.fitToPage, false);
+    assert.deepStrictEqual([sheet.pageSetup.paperSize, sheet.pageSetup.orientation], [14, 'landscape']);
+    let tinggi = 0;
+    for (let baris = 1; baris <= 34; baris += 1) tinggi += sheet.getRow(baris).height || 15;
+    assert(tinggi * sheet.pageSetup.scale / 100 < 595 - (sheet.pageSetup.margins.top + sheet.pageSetup.margins.bottom) * 72);
   });
 
   it('should fail gracefully when there is no doorscrieft lembar data', async () => {

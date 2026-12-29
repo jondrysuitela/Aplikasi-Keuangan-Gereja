@@ -6,12 +6,13 @@ import { gantiTema, useTemaGelap } from '@/lib/tema';
 import { createAutoBackup, mulaiProjectBaru, restoreSnapshotData, saveProjectBackup, stringifyProjectSnapshot } from '@/lib/projectSnapshot';
 import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
 import { can, type Permission } from '@/lib/permissions';
+import { susunExportWorkbook } from '@/lib/exportWorkbook';
 import { getElectronAPI } from '@/lib/electron';
 import { addRecentProject } from '@/lib/recentProjects';
 import { RINCIAN_PATHS } from '@/lib/rincianPaths';
 import { getReleaseNote } from '@/lib/releaseNotes';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
+import { useStore } from '@/stores';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import {
@@ -159,14 +160,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setTahunAktif,
     doorscrieftTransaksis,
     kodeAnggarans,
-    subSeksis,
     setSubSeksis,
-    batangTubuhs,
-    batangTubuhAnggaranByYear,
-    batangTubuhProgramByYear,
     namaJemaat,
-    kopGereja,
-    kopKlas,
     appName,
     appSubtitle,
     lockedYears,
@@ -210,7 +205,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const canRestore = can(userRole, 'restore');
   const canSettings = can(userRole, 'settings');
   const projectFileName = getProjectFileName(activeProjectPath);
-  const saveStatusText = hasUnsavedChanges ? 'Ada perubahan belum disimpan' : formatSavedAt(lastSavedAt);
+  const saveStatusText = hasUnsavedChanges ? 'File project belum disimpan' : formatSavedAt(lastSavedAt);
   // Handler menu Electron selalu diperbarui tiap render agar tidak membaca
   // data lama (stale closure) saat user menekan aksi File > Export/Simpan.
   const menuActionRef = useRef<(action: string) => void>(() => {});
@@ -558,22 +553,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const result = await electronAPI.exportFullWorkbook({
-      tahun: tahunAktif,
-      namaJemaat,
-      namaGereja: kopGereja,
-      klasis: kopKlas,
-      appName,
-      appSubtitle,
-      doorscrieftTransaksis,
-      kodeAnggarans,
-      subSeksis,
-      batangTubuhs: applyBatangTubuhAnggaranForYear(batangTubuhs, batangTubuhAnggaranByYear, tahunAktif, batangTubuhProgramByYear),
-    });
+    const result = await electronAPI.exportFullWorkbook(susunExportWorkbook());
 
     if (result.success) {
       addAuditLog('Export Workbook', 'Excel', result.path || `Tahun ${tahunAktif}`, result.path || '');
       toast.success('Workbook berhasil diexport.', { description: result.path || '' });
+      if (result.kodeTidakMasuk?.length) {
+        toast.warning(`${result.kodeTidakMasuk.length} kode tidak ikut di sheet rekap karena belum ada di mal Excel.`, { description: result.kodeTidakMasuk.join(', '), duration: 15000 });
+      }
     } else if (!result.canceled) {
       toast.error(`Gagal export: ${result.error || 'Unknown error'}`);
     }

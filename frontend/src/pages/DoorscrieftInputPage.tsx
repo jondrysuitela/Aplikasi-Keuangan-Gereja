@@ -13,6 +13,7 @@ import type { KodeAnggaranItem, DoorscrieftRowInput, TransactionAttachment } fro
 import { toast } from 'sonner';
 import { createAutoBackup } from '@/lib/projectSnapshot';
 import { getDoorscrieftValidationIssues, summarizeValidationForExport } from '@/lib/dataValidation';
+import { pisahkanYangSudahAda } from '@/lib/imporBukuKas';
 import { can } from '@/lib/permissions';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { getElectronAPI } from '@/lib/electron';
@@ -87,16 +88,25 @@ type DoorscrieftImportPreview = {
   totalNominal: number;
   warnings: string[];
   errors: string[];
+  rejectedRows: { baris: number; uraian: string; kodeAnggaran: string; nominal: number; alasan: string }[];
   rows: DoorscrieftPreviewRow[];
 };
 
 // Mouse hanya memberi warna; pilihan untuk Enter cuma lewat tombol panah.
+// Pilihan aktif dibuat biru penuh dengan tulisan putih supaya jelas walau penglihatan kurang.
+const PILIHAN_AKTIF = 'bg-blue-700 [&_*]:!text-white dark:bg-blue-600';
+
 function kelasSaran(aktif: boolean) {
-  return `flex w-full rounded-md border transition-colors ${
+  return `flex w-full rounded-lg border-2 ${
     aktif
-      ? 'border-blue-500 bg-blue-50 dark:border-blue-500 dark:bg-blue-900/30'
-      : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:border-blue-700 dark:hover:bg-slate-700'
+      ? `border-blue-900 shadow-md dark:border-white ${PILIHAN_AKTIF}`
+      : 'border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:border-blue-500 dark:hover:bg-slate-700'
   }`;
+}
+
+// Tempatnya selalu ada supaya teks tidak bergeser saat pilihan berpindah.
+function PenandaPilihan({ aktif }: { aktif: boolean }) {
+  return <span aria-hidden='true' className={`w-3 shrink-0 text-xs leading-5 ${aktif ? '' : 'invisible'}`}>▶</span>;
 }
 
 function TeksCocok({ teks, ketikan }: { teks: string; ketikan: string }) {
@@ -108,6 +118,8 @@ function TeksCocok({ teks, ketikan }: { teks: string; ketikan: string }) {
     </>
   );
 }
+
+const gulirKePilihan = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
 
 const BATAS_HASIL_CARI = 200;
 
@@ -1234,6 +1246,18 @@ if (!lanjut) return;
     }
   };
 
+  // Baris yang sudah ada di Buku Kas tidak dimasukkan lagi, jadi mengimpor file yang sama tidak menggandakan data.
+  const hasilImpor = useMemo(() => {
+    if (!previewResult) return null;
+    const rows = previewResult.rows.map((row) => ({
+      ...row,
+      tanggal: String(row.tanggal || ''),
+      kodeAnggaran: String(row.kodeAnggaran || ''),
+      uraian: String(row.uraian || '') || kodeAnggaranMap.get(String(row.kodeAnggaran || ''))?.mataAnggaran || '',
+    }));
+    return pisahkanYangSudahAda(rows, doorscrieftTransaksis);
+  }, [previewResult, kodeAnggaranMap, doorscrieftTransaksis]);
+
   const handleConfirmImport = async () => {
     if (!canImport) {
       toast.error('Role Anda tidak memiliki izin import Excel.');
@@ -1243,8 +1267,8 @@ if (!lanjut) return;
       showLockedYearMessage();
       return;
     }
-    if (!previewResult || previewResult.rows.length === 0) {
-      toast.error('Tidak ada data valid untuk diimpor.');
+    if (!previewResult || !hasilImpor || hasilImpor.baru.length === 0) {
+      toast.error('Tidak ada baris baru untuk diimpor.');
       return;
     }
 
@@ -1252,7 +1276,7 @@ if (!lanjut) return;
     pushUndoSnapshot();
     const now = new Date();
     const skippedRows: number[] = [];
-    const rows = previewResult.rows.flatMap((row, index) => {
+    const rows = hasilImpor.baru.flatMap((row, index) => {
       const kode = String(row.kodeAnggaran || '').trim();
       const master = kodeAnggaranMap.get(kode);
       const tanggal = row.tanggal ? new Date(row.tanggal) : new Date(tahunAktif, Number(row.bulan || 0), 1);
@@ -1291,7 +1315,10 @@ if (!lanjut) return;
     setIsPreviewOpen(false);
     setPreviewResult(null);
     toast.success(`Import berhasil: ${rows.length} baris Buku Kas ditambahkan.`, {
-      description: skippedRows.length > 0 ? `${skippedRows.length} baris dilewati karena tidak valid.` : undefined,
+      description: [
+        hasilImpor.sudahAda.length > 0 ? `${hasilImpor.sudahAda.length} baris sudah ada, tidak digandakan.` : '',
+        previewResult.invalidRows + skippedRows.length > 0 ? `${previewResult.invalidRows + skippedRows.length} baris bermasalah tidak masuk.` : '',
+      ].filter(Boolean).join(' ') || undefined,
     });
   };
 
@@ -1869,33 +1896,40 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                   <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{previewResult.totalRows}</div>
                 </div>
                 <div className='rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800'>
-                  <div className='text-slate-500 dark:text-slate-400'>Baris valid</div>
-                  <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{previewResult.validRows}</div>
+                  <div className='text-slate-500 dark:text-slate-400'>Akan dimasukkan</div>
+                  <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{hasilImpor?.baru.length ?? 0}</div>
                 </div>
                 <div className='rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800'>
                   <div className='text-slate-500 dark:text-slate-400'>Baris bermasalah</div>
                   <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{previewResult.invalidRows}</div>
                 </div>
                 <div className='rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-800'>
-                  <div className='text-slate-500 dark:text-slate-400'>Total nominal</div>
-                  <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{formatCurrency(previewResult.totalNominal)}</div>
+                  <div className='text-slate-500 dark:text-slate-400'>Sudah ada di Buku Kas</div>
+                  <div className='mt-1 text-lg font-semibold text-slate-900 dark:text-white'>{hasilImpor?.sudahAda.length ?? 0}</div>
                 </div>
               </div>
 
-              {previewResult.errors.length > 0 && (
-                <div className='rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700'>
-                  <div className='font-semibold'>Error template / data:</div>
-                  <ul className='mt-2 list-disc space-y-1 pl-5'>
-                    {previewResult.errors.map((error, idx) => (
-                      <li key={idx}>{error}</li>
+              <p className='text-sm text-slate-700 dark:text-slate-200'>
+                Yang akan dimasukkan: penerimaan <b>{formatCurrency((hasilImpor?.baru || []).reduce((sum, row) => sum + Number(row.penerimaan || 0), 0))}</b>,
+                {' '}pengeluaran <b>{formatCurrency((hasilImpor?.baru || []).reduce((sum, row) => sum + Number(row.pengeluaran || 0), 0))}</b>. Cocokkan dengan total di file Excel.
+              </p>
+
+              {previewResult.rejectedRows.length > 0 && (
+                <div className='rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200'>
+                  <div className='font-semibold'>{previewResult.rejectedRows.length} baris tidak ikut masuk. Betulkan di Excel, lalu import lagi:</div>
+                  <ul className='mt-2 max-h-48 list-disc space-y-1 overflow-y-auto pl-5'>
+                    {previewResult.rejectedRows.map((row) => (
+                      <li key={row.baris}>
+                        Baris {row.baris}: {row.alasan}{row.uraian ? ` (${row.uraian})` : ''}{row.nominal ? `, ${formatCurrency(row.nominal)}` : ''}
+                      </li>
                     ))}
                   </ul>
                 </div>
               )}
 
               {previewResult.warnings.length > 0 && (
-                <div className='rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900'>
-                  <div className='font-semibold'>Peringatan:</div>
+                <div className='rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100'>
+                  <div className='font-semibold'>Perlu diketahui:</div>
                   <ul className='mt-2 list-disc space-y-1 pl-5'>
                     {previewResult.warnings.map((warning, idx) => (
                       <li key={idx}>{warning}</li>
@@ -1919,7 +1953,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                       </tr>
                     </thead>
                     <tbody>
-                      {previewResult.rows.slice(0, 8).map((row, idx) => (
+                      {(hasilImpor?.baru || []).slice(0, 8).map((row, idx) => (
                         <tr key={`${row.no}-${idx}`} className='border-b border-slate-100 dark:border-slate-700'>
                           <td className='py-2 pr-3'>{row.no || '-'}</td>
                           <td className='py-2 pr-3'>{row.tanggal || '-'}</td>
@@ -1932,8 +1966,8 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                     </tbody>
                   </table>
                 </div>
-                {previewResult.rows.length > 8 && (
-                  <p className='mt-2 text-xs text-slate-500 dark:text-slate-400'>Menampilkan 8 baris pertama dari {previewResult.rows.length} baris valid.</p>
+                {(hasilImpor?.baru.length || 0) > 8 && (
+                  <p className='mt-2 text-xs text-slate-500 dark:text-slate-400'>Menampilkan 8 baris pertama dari {hasilImpor?.baru.length} baris yang akan dimasukkan.</p>
                 )}
               </div>
             </div>
@@ -1949,9 +1983,9 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
             </Button>
             <Button
               onClick={handleConfirmImport}
-              disabled={!previewResult || previewResult.rows.length === 0}
+              disabled={!hasilImpor || hasilImpor.baru.length === 0}
             >
-              Konfirmasi Import
+              {hasilImpor && hasilImpor.baru.length === 0 ? 'Tidak ada baris baru' : `Import ${hasilImpor?.baru.length ?? 0} Baris`}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2440,19 +2474,22 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                 </div>
                 <div className='space-y-1.5'>
                   {saranUraian.map((item, idx) => (
-                    <div key={`${item.uraian}-${item.kodeAnggaran}`} className={kelasSaran(idx === saranTerpilih)}>
-                      <button type='button' tabIndex={-1} onClick={() => pakaiSaranUraian(item)} className='min-w-0 flex-1 px-3 py-2 text-left'>
-                        <div className='break-words text-sm text-slate-900 dark:text-white'>
-                          <TeksCocok teks={item.uraian} ketikan={form.uraian} />
-                        </div>
-                        <div className='mt-0.5 flex min-w-0 items-center gap-2 text-xs text-slate-600 dark:text-slate-300'>
-                          <span className='shrink-0 font-mono font-semibold'>{item.kodeAnggaran}</span>
-                          <span className='truncate'>{item.mataAnggaran}</span>
-                        </div>
-                        <div className='mt-0.5 text-[11px] text-slate-500 dark:text-slate-400'>
-                          Dipakai {item.jumlah}x, terakhir {formatIndonesianDate(item.terakhir)}
-                          {item.disesuaikan ? ' · tanggal disesuaikan' : ''}
-                        </div>
+                    <div key={`${item.uraian}-${item.kodeAnggaran}`} ref={idx === saranTerpilih ? gulirKePilihan : undefined} className={kelasSaran(idx === saranTerpilih)}>
+                      <button type='button' tabIndex={-1} onClick={() => pakaiSaranUraian(item)} className='flex min-w-0 flex-1 gap-2 px-3 py-2 text-left'>
+                        <PenandaPilihan aktif={idx === saranTerpilih} />
+                        <span className='block min-w-0 flex-1'>
+                          <div className='break-words text-sm text-slate-900 dark:text-white'>
+                            <TeksCocok teks={item.uraian} ketikan={form.uraian} />
+                          </div>
+                          <div className='mt-0.5 flex min-w-0 items-center gap-2 text-xs text-slate-600 dark:text-slate-300'>
+                            <span className='shrink-0 font-mono font-semibold'>{item.kodeAnggaran}</span>
+                            <span className='truncate'>{item.mataAnggaran}</span>
+                          </div>
+                          <div className='mt-0.5 text-[11px] text-slate-500 dark:text-slate-400'>
+                            Dipakai {item.jumlah}x, terakhir {formatIndonesianDate(item.terakhir)}
+                            {item.disesuaikan ? ' · tanggal disesuaikan' : ''}
+                          </div>
+                        </span>
                       </button>
                       {item.nominalTerakhir > 0 && (
                         <button
@@ -2473,11 +2510,13 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                     return (
                       <button
                         key={item.kodeAnggaran}
+                        ref={idx === saranTerpilih ? gulirKePilihan : undefined}
                         type='button'
                         tabIndex={-1}
                         onClick={() => pakaiSaranKode(item)}
                         className={`${kelasSaran(idx === saranTerpilih)} items-baseline gap-2 px-3 py-2 text-left text-xs`}
                       >
+                        <PenandaPilihan aktif={idx === saranTerpilih} />
                         <span className='shrink-0 font-mono font-semibold text-slate-700 dark:text-slate-200'>{item.kodeAnggaran}</span>
                         <span className='min-w-0 flex-1 text-slate-600 dark:text-slate-300'>{item.mataAnggaran}</span>
                         {item.kodeAnggaran === form.kodeAnggaran && (
@@ -2542,16 +2581,19 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                           <button
                             key={m.kodeAnggaran}
                             type='button'
-                            className={`w-full text-left px-3 py-2 text-sm transition-colors ${
-                              idx === kodeHighlightIdx ? 'bg-blue-100 dark:bg-blue-900/40' : 'hover:bg-slate-50 dark:hover:bg-slate-700'
+                            className={`flex w-full gap-2 text-left px-3 py-2 text-sm ${
+                              idx === kodeHighlightIdx ? PILIHAN_AKTIF : 'hover:bg-slate-50 dark:hover:bg-slate-700'
                             }`}
                             onClick={() => {
                               applyKodeAnggaran(m);
                             }}
                             onMouseEnter={() => setKodeHighlightIdx(idx)}
                           >
-                            <div className='font-mono text-xs dark:text-slate-200'>{m.kodeAnggaran}</div>
-                            <div className='text-xs text-slate-600 dark:text-slate-400 truncate'>{m.mataAnggaran}</div>
+                            <PenandaPilihan aktif={idx === kodeHighlightIdx} />
+                            <span className='block min-w-0 flex-1'>
+                              <div className='font-mono text-xs dark:text-slate-200'>{m.kodeAnggaran}</div>
+                              <div className='text-xs text-slate-600 dark:text-slate-400 truncate'>{m.mataAnggaran}</div>
+                            </span>
                           </button>
                         ))
                       )}

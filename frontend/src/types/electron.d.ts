@@ -68,17 +68,19 @@ export interface ElectronAPI {
   loadBatangTubuh: () => Promise<BatangTubuhItem[]>;
   saveBatangTubuh: (items: BatangTubuhItem[]) => Promise<ElectronResult>;
   exportBatangTubuh: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
-  exportDianggarkan: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
+  exportDianggarkan: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string; kodeTidakMasuk?: string[] }>>;
   importBatangTubuhPreview: (opts?: Record<string, unknown>) => Promise<BatangTubuhImportPreview>;
   importBatangTubuh: (opts?: Record<string, unknown>) => Promise<ElectronResult<{ path?: string; items?: Array<{ kode: string; nama: string; program?: string; keterangan?: string; jumlah?: number; dianggarkan: number }>; total?: number }>>;
   downloadBatangTubuhTemplate: (opts?: { format?: 'csv' | 'xlsx' | 'txt' | 'json'; tahun?: number; batangTubuhProgramByYear?: Record<string, unknown> }) => Promise<ElectronResult<{ path?: string }>>;
-  exportFullWorkbook: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
+  exportFullWorkbook: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string; kodeTidakMasuk?: string[] }>>;
   exportRealisasiPerbulan: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
   exportLaporanSemester: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
   exportRekonKlasis: (config: Record<string, unknown>) => Promise<ElectronResult<{ path?: string }>>;
 
   loadDoorscrieft: () => Promise<unknown[]>;
   exportDoorscrieftToExcel: (data: unknown) => Promise<ElectronResult<{ path?: string }>>;
+  previewRancangan: () => Promise<ElectronResult<import('@/lib/imporRancangan').FileRancangan>>;
+  previewWorkbookTahunan: (options: { validCodes: string[] }) => Promise<ElectronResult<import('@/lib/imporTahunan').WorkbookTahunan>>;
   previewDoorscrieftImport: (options?: Record<string, unknown>) => Promise<ElectronResult<Record<string, unknown>>>;
   importDoorscrieftFromExcel: (options?: Record<string, unknown>) => Promise<ElectronResult<Record<string, unknown>>>;
 

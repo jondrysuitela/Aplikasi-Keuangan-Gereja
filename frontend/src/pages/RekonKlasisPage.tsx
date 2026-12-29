@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { cn, formatCurrency } from "@/lib/utils";
 import { getElectronAPI } from "@/lib/electron";
 import { hitungTanggungan } from "@/lib/rekonTanggungan";
-import { bacaSheetRekon, type RekonBulan } from "@/lib/rekonKlasis";
+import { bacaSheetRekon, hitungPenetapanRekon, type RekonBulan } from "@/lib/rekonKlasis";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   Upload,
@@ -42,27 +42,15 @@ export function RekonKlasisPage() {
   const importData = rekonKlasis.impor[String(tahunAktif)] || null;
   const dataSource = importData ? pilihanSumber : "app";
 
-  const penetapanApp = useMemo(() => {
-    const anggaran = Object.entries(batangTubuhAnggaranByYear[String(tahunAktif)] || {});
-    const jumlahAnggaran = (awalan: string) => anggaran
-      .filter(([kode]) => kode === awalan || kode.startsWith(awalan + "."))
-      .reduce((total, [, nilai]) => total + (Number(nilai) || 0), 0);
-    const murniDariTransaksi = doorscrieftTransaksis
-      .filter((t) => new Date(t.tanggal).getFullYear() === tahunAktif - 2 && /^I\.[1-5]/.test(t.kodeAnggaran || ""))
-      .reduce((total, t) => total + Number(t.penerimaan || 0), 0);
-    const tersimpan = rekonKlasis.tahunan[String(tahunAktif)];
-    const lama = rekonKlasis.penetapan[String(tahunAktif)];
-    return {
-      pendapatan: jumlahAnggaran("I") || tersimpan?.dianggarkanPendapatan || lama?.pendapatan || 0,
-      belanja: jumlahAnggaran("II") || tersimpan?.dianggarkanPengeluaran || lama?.belanja || 0,
-      murniTahunLalu: rekonKlasis.tahunan[String(tahunAktif - 2)]?.pemasukanMurni || murniDariTransaksi || lama?.pendapatanMurniTahunLalu || 0,
-    };
-  }, [batangTubuhAnggaranByYear, doorscrieftTransaksis, rekonKlasis, tahunAktif]);
+  const penetapanApp = useMemo(
+    () => hitungPenetapanRekon({ batangTubuhAnggaranByYear, doorscrieftTransaksis, rekonKlasis }, tahunAktif),
+    [batangTubuhAnggaranByYear, doorscrieftTransaksis, rekonKlasis, tahunAktif],
+  );
 
   const dariImport = dataSource === "import" ? importData : null;
   const penetapanPendapatan = dariImport?.penetapanPendapatan || penetapanApp.pendapatan;
   const penetapanBelanja = dariImport?.penetapanBelanja || penetapanApp.belanja;
-  const penetapanMurniTahunLalu = dariImport?.pendapatanMurniTahunLalu || penetapanApp.murniTahunLalu;
+  const penetapanMurniTahunLalu = dariImport?.pendapatanMurniTahunLalu || penetapanApp.pendapatanMurniTahunLalu;
 
   const appData = useMemo(() => {
     const byMonth: Record<number, RekonBulan> = {};

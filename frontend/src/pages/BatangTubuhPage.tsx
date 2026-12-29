@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { generateId } from '@/lib/utils';
 import { applyBatangTubuhAnggaranForYear, useStore } from '@/stores';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { BarisRincianProgram, TombolRincianProgram } from '@/components/RincianProgram';
+import { BARIS_KELOMPOK_DIBUKA, BARIS_KODE_DIBUKA, TabelRincianProgram, TombolRincianProgram } from '@/components/RincianProgram';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
@@ -11,8 +11,9 @@ import { MenuLainnya } from '@/components/ui/menu-lainnya';
 import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Search, ChevronRight, ChevronDown, Download, Upload, FileSpreadsheet, RotateCcw, Layers3, Target, Activity, Scale, Percent } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
+import { createAutoBackup } from '@/lib/projectSnapshot';
 import { can } from '@/lib/permissions';
-import type { BatangTubuhDetailRow, BatangTubuhItem, BatangTubuhProgram, KodeAnggaranItem } from '@/types';
+import type { BatangTubuhDetailRow, BatangTubuhItem, KodeAnggaranItem } from '@/types';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAdminConfirm } from '@/components/ui/admin-confirm-dialog';
@@ -20,9 +21,10 @@ import { ReportPrintButton, ReportPrintDocument } from '@/components/print/Repor
 import { YearLockedBanner } from '@/components/YearLockedBanner';
 import { BarisKodeTersembunyi, RingkasanCari, SorotKata } from '@/components/PencarianAnggaran';
 import { usePencarianAnggaran } from '@/lib/usePencarianAnggaran';
+import { buatPencariKode, jumlahProgram, susunImporAnggaran, type BarisImporAnggaran } from '@/lib/imporAnggaran';
 import { AppStateMessage } from '@/components/AppStateMessage';
 
-type BatangTubuhImportRow = { kode: string; nama: string; program?: string; keterangan?: string; jumlah?: number; dianggarkan: number; raw?: unknown };
+type BatangTubuhImportRow = BarisImporAnggaran;
 type BatangTubuhValidationReport = {
   total?: number;
   errors?: unknown[];
@@ -37,17 +39,6 @@ type BatangTubuhImportResult = {
 type BatangTubuhPreviewResult = BatangTubuhImportResult & {
   path?: string;
   rows?: BatangTubuhImportRow[];
-  columns?: string[];
-};
-type SheetJsonRow = Record<string, string | number | boolean | null | undefined>;
-type XlsxModule = {
-  read: (data: string | ArrayBuffer, options: Record<string, unknown>) => {
-    Sheets: Record<string, unknown>;
-    SheetNames: string[];
-  };
-  utils: {
-    sheet_to_json: (sheet: unknown, options?: Record<string, unknown>) => SheetJsonRow[];
-  };
 };
 type BatangTubuhElectronAPI = {
   importBatangTubuhPreview?: (opts?: Record<string, unknown>) => Promise<BatangTubuhPreviewResult>;
@@ -56,7 +47,7 @@ type BatangTubuhElectronAPI = {
   loadKodeAnggaran?: () => Promise<KodeAnggaranItem[]>;
   saveBatangTubuh?: (items: BatangTubuhItem[]) => Promise<{ success: boolean; error?: string }>;
   downloadBatangTubuhTemplate?: (opts?: { format?: 'csv' | 'xlsx' | 'txt' | 'json'; tahun?: number; batangTubuhProgramByYear?: Record<string, unknown> }) => Promise<{ success: boolean; path?: string; error?: string; canceled?: boolean }>;
-  exportBatangTubuh?: (config: Record<string, unknown>) => Promise<{ success: boolean; path?: string; error?: string; canceled?: boolean }>;
+  exportBatangTubuh?: (config: Record<string, unknown>) => Promise<{ success: boolean; path?: string; kodeTidakMasuk?: string[]; error?: string; canceled?: boolean }>;
 };
 
 function getBatangTubuhElectronAPI() {
@@ -69,20 +60,6 @@ function isPendapatanKode(kode: string) {
 
 function isPengeluaranKode(kode: string) {
   return kode === 'II' || kode.startsWith('II.');
-}
-
-function parseAmountValue(value: unknown) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
-  if (value === null || value === undefined) return 0;
-  const cleaned = String(value).trim().replace(/\.(?=\d{3}(?:\.|$))/g, '').replace(/[^0-9.,-]/g, '');
-  const hasDot = cleaned.includes('.');
-  const hasComma = cleaned.includes(',');
-  let normalized = cleaned;
-  if (hasDot && hasComma) normalized = cleaned.replace(/\./g, '').replace(/,/g, '.');
-  else if (hasComma && !hasDot) normalized = cleaned.replace(/,/g, '.');
-  else if (hasDot && !hasComma && (cleaned.match(/\./g) || []).length > 1) normalized = cleaned.replace(/\./g, '');
-  const n = Number(normalized);
-  return Number.isFinite(n) ? n : 0;
 }
 
 function formatTargetVariance(value: number) {
@@ -285,21 +262,54 @@ export function BatangTubuhPage() {
   const [importPreviewOpen, setImportPreviewOpen] = useState(false);
   const [importPreviewPath, setImportPreviewPath] = useState<string | null>(null);
   const [importPreviewRows, setImportPreviewRows] = useState<BatangTubuhImportRow[]>([]);
-  const [importAction, setImportAction] = useState<'replace'|'skip'>('replace');
-  const existingCodes = useMemo(() => {
-    const s: Record<string, true> = {};
-    (batangTubuhs || []).forEach((g) => {
-      (g.detailRows || []).forEach((dr) => {
-        if (dr?.kode) s[dr.kode] = true;
-      });
-      (g.batangTubuh || []).forEach((bt) => {
-        (bt.detailRows || []).forEach((dr) => {
-          if (dr?.kode) s[dr.kode] = true;
-        });
-      });
-    });
-    return s;
-  }, [batangTubuhs]);
+  const [importPreviewTotal, setImportPreviewTotal] = useState(0);
+  const kodeBatangTubuh = useMemo(() => (batangTubuhs || []).flatMap((group) => [
+    ...(group.detailRows || []),
+    ...(group.batangTubuh || []).flatMap((bt) => bt.detailRows || []),
+  ]).map((row) => String(row.kode || '').trim()).filter(Boolean), [batangTubuhs]);
+  const cariKodeImpor = useMemo(() => buatPencariKode(kodeBatangTubuh), [kodeBatangTubuh]);
+
+  const terapkanImport = async () => {
+    if (isYearLocked) {
+      toast.error(`Tahun ${tahunAktif} terkunci. Buka kunci di Pengaturan untuk import anggaran.`);
+      return;
+    }
+    try {
+      const imp = await getBatangTubuhElectronAPI()?.importBatangTubuh?.({ path: importPreviewPath });
+      if (!imp?.success || !imp.items) {
+        toast.error('Import gagal.', { description: imp?.error });
+        return;
+      }
+      const hasil = susunImporAnggaran(imp.items, kodeBatangTubuh, generateId);
+      const kodeBerubah = Object.keys(hasil.adaProgram ? hasil.program : hasil.anggaran);
+      const catatan = [
+        hasil.tidakCocok.length > 0 ? `${hasil.tidakCocok.length} kode tidak ada di Batang Tubuh.` : '',
+        hasil.jumlahSalah.length > 0 ? `${hasil.jumlahSalah.length} baris dilewati karena jumlahnya tidak terbaca (baris ${hasil.jumlahSalah.slice(0, 5).map((item) => item.baris).join(', ')}).` : '',
+      ].filter(Boolean).join(' ');
+      if (kodeBerubah.length === 0) {
+        toast.error('Tidak ada anggaran yang bisa dimasukkan.', { description: catatan || 'Kolom jumlah di file masih kosong.' });
+        return;
+      }
+      await createAutoBackup('sebelum-import-anggaran');
+      if (hasil.adaProgram) {
+        kodeBerubah.forEach((kode) => setBatangTubuhProgramsForKode(tahunAktif, kode, hasil.program[kode]));
+      } else {
+        const state = useStore.getState();
+        const tahun = String(tahunAktif);
+        // Program lama hanya dihapus kalau jumlahnya tidak lagi sama dengan anggaran yang dimasukkan.
+        kodeBerubah.filter((kode) => state.batangTubuhProgramByYear[tahun]?.[kode]?.length && jumlahProgram(state.batangTubuhProgramByYear[tahun][kode]) !== hasil.anggaran[kode])
+          .forEach((kode) => setBatangTubuhProgramsForKode(tahunAktif, kode, []));
+        const terbaru = useStore.getState().batangTubuhAnggaranByYear;
+        state.setBatangTubuhAnggaranByYear({ ...terbaru, [tahun]: { ...(terbaru[tahun] || {}), ...hasil.anggaran } });
+      }
+      setImportPreviewOpen(false);
+      setImportPreviewRows([]);
+      setImportPreviewPath(null);
+      toast.success(`Import anggaran ${tahunAktif} berhasil: ${kodeBerubah.length} kode diperbarui.`, { description: catatan || undefined });
+    } catch (error) {
+      toast.error('Import gagal.', { description: error instanceof Error ? error.message : String(error) });
+    }
+  };
 
   const openImportPreview = async () => {
     if (isYearLocked) {
@@ -307,131 +317,31 @@ export function BatangTubuhPage() {
       return;
     }
     const electronAPI = getBatangTubuhElectronAPI();
-    // If running inside Electron, use the native file picker + importer
-    if (electronAPI?.importBatangTubuhPreview) {
-      try {
-        const pv = await electronAPI.importBatangTubuhPreview();
-        if (pv?.canceled) return;
-        if (!pv || !pv.success) {
-          toast.error('Gagal membuka preview import.', {
-            description: pv?.error || 'Tidak ada respons dari Electron.',
-          });
-          return;
-        }
-        // pv.rows is array of { raw, kode, nama, program, keterangan, jumlah }
-        const rows = Array.isArray(pv.rows) ? pv.rows : [];
-        setImportPreviewPath(pv.path || null);
-        setImportPreviewRows(rows);
-        setImportPreviewOpen(true);
-        if (rows.length === 0) {
-          toast.info('File terbuka, tapi tidak ada baris yang bisa dipreview.', {
-            description: 'Pastikan sheet pertama punya kolom KODE ANGGARAN dan JUMLAH.',
-          });
-        }
-        return;
-      } catch (error) {
-        console.error('Preview import Batang Tubuh gagal:', error);
-        toast.error('Gagal preview import.', {
-          description: error instanceof Error ? error.message : String(error),
-        });
-        return;
-      }
+    if (!electronAPI?.importBatangTubuhPreview) {
+      toast.error('Import hanya tersedia di aplikasi desktop.');
+      return;
     }
-
-    // Fallback: running in browser (Vite). Use a file input and parse with xlsx in-browser.
-    const normalizeHeaderLocal = (h?: string) => String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-    const detectColumnsLocal = (row: SheetJsonRow) => {
-      const keys = Object.keys(row || {});
-      const map: { kode: string | null; dianggarkan: string | null; nama: string | null; program: string | null; keterangan: string | null } = { kode: null, dianggarkan: null, nama: null, program: null, keterangan: null };
-      for (const k of keys) {
-        const nk = normalizeHeaderLocal(k);
-        if (!map.kode && /^(kode|kode_anggaran|kodeanggaran|kode_ang|kodeang)/.test(nk)) map.kode = k;
-        if (!map.dianggarkan && /^(dianggarkan|anggaran|budget|amount|nilai|nominal|jumlah)$/i.test(nk)) map.dianggarkan = k;
-        if (!map.nama && /^(nama|mata_anggaran|mataangg|description|uraian)$/i.test(nk)) map.nama = k;
-        if (!map.program && /^(program|nama_program|kegiatan|nama_kegiatan)$/i.test(nk)) map.program = k;
-        if (!map.keterangan && /^(keterangan|rincian|rincian_program|uraian_rincian)$/i.test(nk)) map.keterangan = k;
+    try {
+      const pv = await electronAPI.importBatangTubuhPreview();
+      if (pv?.canceled) return;
+      if (!pv?.success) {
+        toast.error('File tidak bisa diimport.', { description: pv?.error || 'Error tidak diketahui' });
+        return;
       }
-      if (!map.kode && keys.length > 0) map.kode = keys[0];
-      if (!map.nama && keys.length > 1) map.nama = keys[1];
-      if (!map.dianggarkan) {
-        if (keys.length > 2) map.dianggarkan = keys[2];
-        else if (keys.length > 1) map.dianggarkan = keys[1];
+      const rows = Array.isArray(pv.rows) ? pv.rows : [];
+      if (rows.length === 0) {
+        toast.error('File tidak berisi baris kode anggaran.');
+        return;
       }
-      return map;
-    };
-    const parseNumberStringLocal = (val: unknown) => {
-      if (val === null || val === undefined) return 0;
-      if (typeof val === 'number') return val;
-      let s = String(val).trim();
-      if (!s) return 0;
-      s = s.replace(/[^0-9,.-]/g, '');
-      const hasDot = s.indexOf('.') !== -1;
-      const hasComma = s.indexOf(',') !== -1;
-      if (hasDot && hasComma) {
-        s = s.replace(/\./g, '').replace(/,/g, '.');
-      } else if (hasComma && !hasDot) {
-        s = s.replace(/,/g, '.');
-      } else if (hasDot && !hasComma) {
-        if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');
-      }
-      const n = Number(s);
-      return isNaN(n) ? 0 : n;
-    };
-
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.xlsx,.xls,.csv,.txt';
-    input.onchange = async () => {
-      const f = (input.files && input.files[0]) || null;
-      if (!f) return;
-      try {
-        const mod = await import('xlsx');
-        const XLSX = ((mod as { default?: XlsxModule }).default || mod) as XlsxModule;
-        let rows: SheetJsonRow[] = [];
-        const name = f.name || 'file';
-        const ext = (name.split('.').pop() || '').toLowerCase();
-        if (ext === 'csv' || ext === 'txt') {
-          const text = await f.text();
-          const wb = XLSX.read(text, { type: 'string' });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
-          rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-        } else {
-          const ab = await f.arrayBuffer();
-          const wb = XLSX.read(ab, { type: 'array' });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
-          rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-        }
-        if (!rows || rows.length === 0) {
-          toast.error('File kosong atau tidak dapat dibaca.');
-          return;
-        }
-        const detected = detectColumnsLocal(rows[0]);
-        if (!detected.kode || !detected.dianggarkan) {
-          toast.error('Kolom kode atau jumlah tidak ditemukan.');
-          return;
-        }
-        const kodeColumn = detected.kode;
-        const dianggarkanColumn = detected.dianggarkan;
-        const namaColumn = detected.nama;
-        const sample = rows.slice(0, 20).map((r) => {
-          const kode = String(r[kodeColumn] || '').trim();
-          const nama = String(namaColumn ? r[namaColumn] : r[kodeColumn] || '').trim();
-          const dianggarkan = parseNumberStringLocal(r[dianggarkanColumn]);
-          const program = String(detected.program ? r[detected.program] : '').trim();
-          const keterangan = String(detected.keterangan ? r[detected.keterangan] : '').trim();
-          return { raw: r, kode, nama, program, keterangan, jumlah: dianggarkan, dianggarkan };
-        });
-        setImportPreviewPath(name);
-        setImportPreviewRows(sample);
-        setImportPreviewOpen(true);
-      } catch (err) {
-        console.error('Failed to parse import file in browser fallback', err);
-        toast.error('Gagal membaca file.', {
-          description: err instanceof Error ? err.message : String(err),
-        });
-      }
-    };
-    input.click();
+      setImportPreviewPath(pv.path || null);
+      setImportPreviewRows(rows);
+      setImportPreviewTotal(pv.total ?? rows.length);
+      setImportPreviewOpen(true);
+    } catch (error) {
+      toast.error('File tidak bisa diimport.', {
+        description: error instanceof Error ? error.message : String(error),
+      });
+    }
   };
 
   // Validation report modal state
@@ -520,6 +430,10 @@ export function BatangTubuhPage() {
       toast.success('Export Batang Tubuh berhasil.', {
         description: result.path,
       });
+      const hilang = result.kodeTidakMasuk || [];
+      if (hilang.length > 0) {
+        toast.warning(`${hilang.length} kode tidak ikut di file karena belum ada di mal Excel.`, { description: hilang.join(', '), duration: 15000 });
+      }
     } else if (!result?.canceled) {
       toast.error('Export gagal.', {
         description: result?.error || 'Error tidak diketahui',
@@ -658,12 +572,12 @@ export function BatangTubuhPage() {
       <DialogContent>
         <div className="mb-3">
           <p className="text-sm text-slate-600">File: {importPreviewPath || '-'}</p>
-          <p className="text-sm text-slate-600">Total baris preview: {importPreviewRows.length}</p>
+          <p className="text-sm text-slate-600">{importPreviewTotal} baris terbaca{importPreviewTotal > importPreviewRows.length ? `, ditampilkan ${importPreviewRows.length} baris pertama` : ''}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">Format: Kode Anggaran, Mata Anggaran, Program, Keterangan, Jumlah</p>
         </div>
         <div className="overflow-auto max-h-60 border rounded">
           <table className="w-full text-sm">
-            <thead className="bg-slate-100">
+            <thead className="bg-slate-100 dark:bg-slate-700">
               <tr>
                 <th className="p-2 text-left">#</th>
                 <th className="p-2 text-left">KODE</th>
@@ -676,261 +590,29 @@ export function BatangTubuhPage() {
             </thead>
             <tbody>
               {importPreviewRows.map((r, idx) => {
-                const matched = !!existingCodes[r.kode];
+                const matched = Boolean(cariKodeImpor(r.kode));
                 return (
-                  <tr key={idx} className={matched ? '' : 'bg-yellow-50'}>
+                  <tr key={idx} className={matched && !r.salah ? '' : 'bg-yellow-50 dark:bg-yellow-950'}>
                     <td className="p-2">{idx + 1}</td>
                     <td className="p-2">{r.kode}</td>
                     <td className="p-2">{r.nama}</td>
                     <td className="p-2">{r.program || '-'}</td>
                     <td className="p-2">{r.keterangan || '-'}</td>
-                    <td className="p-2 text-right">{formatCurrency(r.jumlah ?? r.dianggarkan)}</td>
-                    <td className="p-2">{matched ? 'Cocok' : 'Tidak ditemukan'}</td>
+                    <td className="p-2 text-right">{r.salah ? '-' : formatCurrency(r.jumlah ?? r.dianggarkan ?? 0)}</td>
+                    <td className="p-2">{!matched ? 'Kode tidak ada' : r.salah ? 'Jumlah tidak terbaca' : 'Cocok'}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-        <div className="mt-3 flex items-center gap-3">
-          <label className="text-sm">Aksi saat import:</label>
-          <div className="flex gap-2">
-            <button className={`px-3 py-1 border rounded ${importAction === 'replace' ? 'bg-slate-100' : ''}`} onClick={() => setImportAction('replace')}>Ganti anggaran</button>
-            <button className={`px-3 py-1 border rounded ${importAction === 'skip' ? 'bg-slate-100' : ''}`} onClick={() => setImportAction('skip')}>Lewati yang tidak cocok</button>
-          </div>
-        </div>
+        <p className="mt-3 text-sm text-slate-700 dark:text-slate-200">
+          Anggaran {tahunAktif} pada kode yang cocok akan diganti, termasuk program lamanya. Kode lain tidak berubah.
+        </p>
       </DialogContent>
       <DialogFooter>
         <Button variant="outline" onClick={() => setImportPreviewOpen(false)}>Batal</Button>
-        <Button onClick={async () => {
-          if (isYearLocked) {
-            toast.error(`Tahun ${tahunAktif} terkunci. Buka kunci di Pengaturan untuk import anggaran.`);
-            return;
-          }
-          try {
-            const electronAPI = getBatangTubuhElectronAPI();
-            if (!importPreviewPath && electronAPI?.importBatangTubuh) {
-              toast.error('Pilih file template yang mau di-import dulu.');
-              return;
-            }
-            let imp: BatangTubuhImportResult;
-            if (electronAPI?.importBatangTubuh) {
-              imp = await electronAPI.importBatangTubuh({ path: importPreviewPath });
-              if (!imp || !imp.success) {
-                toast.error('Import dibatalkan atau gagal.', {
-                  description: imp?.error || undefined,
-                });
-                return;
-              }
-            } else {
-              imp = {
-                items: (importPreviewRows || []).map(r => ({
-                  kode: r.kode,
-                  nama: r.nama,
-                  program: r.program,
-                  keterangan: r.keterangan,
-                  jumlah: r.jumlah ?? r.dianggarkan,
-                  dianggarkan: r.jumlah ?? r.dianggarkan,
-                })),
-                total: (importPreviewRows || []).length,
-                success: true,
-              };
-            }
-            if (!Array.isArray(imp.items) || imp.items.length === 0) {
-              toast.error('File import tidak berisi baris yang bisa dibaca.', {
-                description: 'Pastikan kolom KODE ANGGARAN dan JUMLAH masih ada.',
-              });
-              return;
-            }
-
-            const normalizeCode = (s?: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-            const hasProgramImport = (imp.items || []).some((it) => String(it.program || it.keterangan || '').trim());
-            if (hasProgramImport) {
-              const detailByCode: Record<string, BatangTubuhDetailRow> = {};
-              (batangTubuhs || []).forEach((group) => {
-                (group.detailRows || []).forEach((dr) => { detailByCode[normalizeCode(dr.kode)] = dr; });
-                (group.batangTubuh || []).forEach((bt) => {
-                  (bt.detailRows || []).forEach((dr) => { detailByCode[normalizeCode(dr.kode)] = dr; });
-                });
-              });
-
-              const grouped: Record<string, BatangTubuhProgram[]> = {};
-              let changedProgramRows = 0;
-              const missingProgramCodes = new Set<string>();
-              (imp.items || []).forEach((it) => {
-                const importedKode = String(it.kode || '').trim();
-                const detail = detailByCode[normalizeCode(importedKode)];
-                if (!detail) {
-                  missingProgramCodes.add(importedKode || '(kosong)');
-                  return;
-                }
-                const amount = parseAmountValue(it.jumlah ?? it.dianggarkan ?? 0);
-                const programName = String(it.program || 'Program Umum').trim() || 'Program Umum';
-                const rincianText = String(it.keterangan || 'Anggaran awal').trim() || 'Anggaran awal';
-                if (!grouped[detail.kode]) grouped[detail.kode] = [];
-                let program = grouped[detail.kode].find((item) => item.namaProgram.toLowerCase() === programName.toLowerCase());
-                if (!program) {
-                  program = { id: generateId(), namaProgram: programName, rincian: [] };
-                  grouped[detail.kode].push(program);
-                }
-                program.rincian.push({ id: generateId(), keterangan: rincianText, jumlah: amount });
-                changedProgramRows++;
-              });
-
-              Object.entries(grouped).forEach(([kode, programs]) => {
-                setBatangTubuhProgramsForKode(tahunAktif, kode, programs);
-              });
-              setImportPreviewOpen(false);
-              setImportPreviewRows([]);
-              setImportPreviewPath(null);
-              toast.success('Import program anggaran berhasil diterapkan.', {
-                description: `${changedProgramRows} rincian masuk ke ${Object.keys(grouped).length} kode. ${missingProgramCodes.size ? `${missingProgramCodes.size} kode tidak cocok.` : ''}`,
-              });
-              return;
-            }
-
-            try {
-              const kodeList = electronAPI?.loadKodeAnggaran ? await electronAPI.loadKodeAnggaran() : [];
-              const kodeByCode: Record<string, string> = {};
-              const kodeByName: Record<string, string> = {};
-              (kodeList || []).forEach((k) => {
-                const code = String(k.kodeAnggaran || '').trim();
-                const name = String(k.mataAnggaran || '').trim();
-                if (code) kodeByCode[normalizeCode(code)] = name;
-                if (name) kodeByName[name.toLowerCase()] = code;
-              });
-              (imp.items || []).forEach((it) => {
-                const kodeNorm = String(it.kode || '').trim();
-                const nameNorm = String(it.nama || '').trim();
-                if (!kodeNorm && nameNorm) {
-                  const found = kodeByName[nameNorm.toLowerCase()];
-                  if (found) it.kode = found;
-                  else {
-                    const lcName = nameNorm.toLowerCase();
-                    for (const kk of Object.keys(kodeByName)) {
-                      if (kk.includes(lcName) || lcName.includes(kk)) { it.kode = kodeByName[kk]; break; }
-                    }
-                  }
-                }
-                if (!it.nama && kodeNorm) {
-                  const n = kodeByCode[normalizeCode(kodeNorm)];
-                  if (n) it.nama = n;
-                }
-              });
-            } catch (e) {
-              console.warn('Autofill kode-anggaran failed', e);
-            }
-
-            const mapping = (imp.items || []).reduce((acc: Record<string, number>, it) => {
-              const kRaw = String(it.kode || '').trim();
-              const k = normalizeCode(kRaw);
-              if (k) acc[k] = Number(it.dianggarkan || 0);
-              return acc;
-            }, {} as Record<string, number>);
-            const normalizeName = (s?: string) => String(s || '').toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim();
-            const mappingByName: Record<string, number> = {};
-            (imp.items || []).forEach((it) => {
-              const n = normalizeName(it.nama || '');
-              if (n) mappingByName[n] = Number(it.dianggarkan || 0);
-            });
-
-            let changed = 0;
-            const missingKeys: string[] = [];
-            const matchedCodes = new Set<string>();
-            const applyImportedBudget = (dr: BatangTubuhDetailRow): BatangTubuhDetailRow => {
-              const keyRaw = String(dr.kode || '').trim();
-              const key = normalizeCode(keyRaw);
-              const currentValue = Number(dr.dianggarkan || 0);
-              const replaceWith = (nextValue: number) => {
-                if (keyRaw) matchedCodes.add(keyRaw);
-                if (importAction === 'replace' && currentValue !== Number(nextValue || 0)) changed++;
-                return importAction === 'replace' ? { ...dr, dianggarkan: Number(nextValue || 0) } : dr;
-              };
-              if (key && mapping[key] !== undefined) return replaceWith(mapping[key]);
-              const nameKey = normalizeName(dr.nama || dr.MataAnggaran || '');
-              if (nameKey && mappingByName[nameKey] !== undefined) return replaceWith(mappingByName[nameKey]);
-              if (nameKey) {
-                for (const kName of Object.keys(mappingByName)) {
-                  if (kName.includes(nameKey) || nameKey.includes(kName)) return replaceWith(mappingByName[kName]);
-                }
-              }
-              if (key) {
-                for (const impKey of Object.keys(mapping)) {
-                  if (!impKey) continue;
-                  if (impKey.startsWith(key) || key.startsWith(impKey) || impKey.includes(key) || key.includes(impKey)) return replaceWith(mapping[impKey]);
-                }
-              }
-              missingKeys.push(keyRaw || nameKey || '(empty)');
-              return dr;
-            };
-
-            const sourceData = electronAPI?.loadBatangTubuh
-              ? await electronAPI.loadBatangTubuh()
-              : batangTubuhs;
-            const newData = (sourceData || []).map((group) => ({
-              ...group,
-              detailRows: (group.detailRows || []).map((dr) => applyImportedBudget(dr)),
-              batangTubuh: (group.batangTubuh || []).map((bt) => ({
-                ...bt,
-                detailRows: (bt.detailRows || []).map((dr) => applyImportedBudget(dr)),
-              })),
-            }));
-
-            console.log('[Import] mapping keys:', Object.keys(mapping).slice(0, 20));
-            console.log('[Import] changed rows count:', changed);
-            console.log('[Import] sample missing keys:', Array.from(new Set(missingKeys)).slice(0, 10));
-            try {
-              const yearKey = String(tahunAktif);
-              const existing = (batangTubuhAnggaranByYear || {});
-              const yearMap: Record<string, number> = { ...(existing[yearKey] || {}) };
-              for (const g of newData || []) {
-                for (const dr of g.detailRows || []) {
-                  if (dr.kode && matchedCodes.has(String(dr.kode))) yearMap[String(dr.kode)] = Number(dr.dianggarkan || 0);
-                }
-                for (const bt of g.batangTubuh || []) {
-                  for (const dr of bt.detailRows || []) {
-                    if (dr?.kode && matchedCodes.has(String(dr.kode))) yearMap[String(dr.kode)] = Number(dr.dianggarkan || 0);
-                  }
-                }
-              }
-              const setByYearFn = useStore.getState().setBatangTubuhAnggaranByYear;
-              if (typeof setByYearFn === 'function') setByYearFn({ ...existing, [yearKey]: yearMap });
-            } catch (e) {
-              console.warn('Failed to update batangTubuhAnggaranByYear after import', e);
-            }
-
-            if (electronAPI?.saveBatangTubuh) {
-              const saveResult = await electronAPI.saveBatangTubuh(newData);
-              if (!saveResult?.success) {
-                toast.error('Import terbaca, tapi gagal menyimpan Batang Tubuh.', {
-                  description: saveResult?.error || 'Unknown error',
-                });
-                return;
-              }
-            }
-            setBatangTubuhs(newData);
-            const matchedCount = matchedCodes.size;
-            if (matchedCount === 0) {
-              toast.info('Import selesai, tapi tidak ada kode yang cocok.', {
-                description: 'Cek kolom KODE ANGGARAN di template.',
-              });
-            } else if (changed === 0) {
-              toast.info('Import selesai.', {
-                description: `${matchedCount} kode cocok, tapi nilainya sama dengan data saat ini.`,
-              });
-            } else {
-              toast.success('Import Batang Tubuh berhasil.', {
-                description: `${matchedCount} kode cocok, ${changed} baris diperbarui.`,
-              });
-            }
-            setImportPreviewOpen(false);
-          } catch (e: unknown) {
-            console.error('Import error', e);
-            toast.error('Terjadi kesalahan saat import.', {
-              description: e instanceof Error ? e.message : String(e),
-            });
-          }
-        }}>Terapkan Import</Button>
+        <Button onClick={terapkanImport}>Terapkan Import</Button>
       </DialogFooter>
     </Dialog>
   );
@@ -1280,7 +962,7 @@ export function BatangTubuhPage() {
                       {/* Parent row - Batang Tubuh header */}
                       <tr
                         key={bt.kode}
-                        className="border-b dark:border-slate-700 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
+                        className={`border-b dark:border-slate-700 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700/50 ${isExpanded ? BARIS_KELOMPOK_DIBUKA : ''}`}
                         onClick={() => balikKelompok(bt.kode)}
                       >
                         <td className="px-4 py-2">
@@ -1321,7 +1003,7 @@ export function BatangTubuhPage() {
                         const isProgramExpanded = rincianTerbuka(dr.kode, bt.kode);
                         return (
                           <React.Fragment key={dr.kode}>
-                            <tr className="border-b border-slate-200 dark:border-slate-700/40 last:border-0 bg-slate-50/50 dark:bg-slate-800/30">
+                            <tr className={`border-b border-slate-200 dark:border-slate-700/40 last:border-0 bg-slate-50/50 dark:bg-slate-800/30 ${isProgramExpanded && programCount > 0 ? BARIS_KODE_DIBUKA : ''}`}>
                               <td className="px-4 py-2"></td>
                               <td className="px-4 py-2 pl-8 font-mono text-xs dark:text-slate-200"><SorotKata teks={dr.kode} pola={pola} /></td>
                               <td className="px-4 py-2 text-sm dark:text-slate-200">
@@ -1353,12 +1035,10 @@ export function BatangTubuhPage() {
                               </td>
                             </tr>
                             {isProgramExpanded && programCount > 0 && (
-                              <BarisRincianProgram
+                              <TabelRincianProgram
                                 programs={programs}
                                 pola={pola}
-                                tampilkanKolomJumlah={showDianggarkan}
-                                kolomSesudah={(showRealisasi ? 1 : 0) + (showDianggarkan && showRealisasi ? 1 : 0) + 1}
-                                kelasJumlah='border-l border-blue-100 bg-blue-50/80 dark:border-blue-900 dark:bg-blue-900/20'
+                                colSpan={4 + (showDianggarkan ? 1 : 0) + (showRealisasi ? 1 : 0) + (showDianggarkan && showRealisasi ? 1 : 0)}
                               />
                             )}
                           </React.Fragment>

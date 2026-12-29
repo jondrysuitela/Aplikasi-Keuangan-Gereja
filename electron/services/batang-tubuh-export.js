@@ -1,5 +1,6 @@
 const ExcelJS = require('exceljs');
 const fs = require('fs');
+const { KODE_MAL_KE_MASTER } = require('./kode-alias');
 
 const TEMPLATE_SHEET_NAME = 'BATANG TUBUH';
 const NUMBER_FORMAT_RP = '#,##0';
@@ -102,6 +103,7 @@ class BatangTubuhExportService {
     const rowCodes = this._collectTemplateCodes(worksheet);
     const allCodes = rowCodes.map((item) => item.lookupKode).filter(Boolean);
     const formulas = this._captureFormulas(worksheet);
+    this._pakaiKodeMaster([budgetMap, realisasiMap], allCodes);
 
     worksheet.name = TEMPLATE_SHEET_NAME;
     worksheet.getCell('A1').value = config.namaGereja || 'GEREJA PROTESTAN MALUKU';
@@ -151,6 +153,22 @@ class BatangTubuhExportService {
       worksheet.views = [{ state: 'frozen', ySplit: 8, topLeftCell: 'A9', showGridLines: false }];
     } else {
       worksheet.views = worksheet.views.map((view) => ({ ...view, showGridLines: false }));
+    }
+  }
+
+  /** Pindahkan nilai kode master ke kode yang dipakai mal, lalu catat kode bernilai yang tidak punya baris di mal. */
+  _pakaiKodeMaster(maps, templateCodes) {
+    const kodeMal = new Set(templateCodes);
+    this.kodeTidakMasuk = [];
+    for (const map of maps) {
+      for (const [mal, master] of Object.entries(KODE_MAL_KE_MASTER)) {
+        if (!kodeMal.has(mal) || kodeMal.has(master) || !map.has(master)) continue;
+        map.set(mal, (map.get(mal) || 0) + map.get(master));
+        map.delete(master);
+      }
+      for (const [kode, nilai] of map) {
+        if (nilai && !kodeMal.has(kode) && !this.kodeTidakMasuk.includes(kode)) this.kodeTidakMasuk.push(kode);
+      }
     }
   }
 

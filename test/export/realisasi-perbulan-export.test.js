@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const { describe, it } = require('node:test');
 const { RealisasiPerbulanExportService } = require('../../electron/services/realisasi-perbulan-export');
+const path = require('path');
 const { loadWorkbookFromBuffer, getCellText, getNumberValue } = require('./helpers');
 
+const templatePath = path.join(__dirname, '..', '..', 'data', 'template-export-keuangan.xlsx');
 const monthlyData = [
   {
     month: 1,
@@ -26,7 +28,7 @@ const monthlyData = [
 
 describe('RealisasiPerbulanExportService', () => {
   it('should export a dedicated Realisasi Perbulan report workbook', async () => {
-    const exporter = new RealisasiPerbulanExportService();
+    const exporter = new RealisasiPerbulanExportService({ templatePath });
     const buffer = await exporter.export({
       tahun: 2027,
       namaGereja: 'Gereja Protestan Maluku',
@@ -52,19 +54,18 @@ describe('RealisasiPerbulanExportService', () => {
     const worksheet = workbook.getWorksheet('REALISASI PERBULAN');
     assert(worksheet, 'REALISASI PERBULAN sheet should exist');
 
-    assert.strictEqual(getCellText(worksheet.getCell('A6')), 'REALISASI PERBULAN');
-    assert.strictEqual(getCellText(worksheet.getCell('A7')), 'Tahun Anggaran 2027');
-    assert.strictEqual(getCellText(worksheet.getCell('B13')), 'Januari 2027');
-    assert.strictEqual(getNumberValue(worksheet.getCell('C13')), 2000000);
-    assert.strictEqual(getNumberValue(worksheet.getCell('D14')), 750000);
-    assert.strictEqual(getCellText(worksheet.getCell('B15')), 'PENDAPATAN MURNI');
-    assert.strictEqual(getNumberValue(worksheet.getCell('C16')), 5000000);
-    assert.strictEqual(getCellText(worksheet.getCell('B17')), 'SISA SALDO');
-    assert.strictEqual(getNumberValue(worksheet.getCell('C17')), 3750000);
+    // Susunannya sama dengan sheet REALISASI PERBULAN di workbook jemaat: UKP dipisah dari kolom JUMLAH.
+    assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ['REALISASI PERBULAN']);
+    assert.strictEqual(getCellText(worksheet.getCell('A4')), 'JEMAAT CONTOH');
+    assert.strictEqual(getCellText(worksheet.getCell('A5')), 'REALISASI PERBULAN TAHUN ANGGARAN 2027');
+    assert.strictEqual(getCellText(worksheet.getCell('B11')), 'Januari 2027');
+    assert.deepEqual(['C11', 'D12', 'E12', 'F11'].map((sel) => getNumberValue(worksheet.getCell(sel))), [1900000, 700000, 200000, 25000]);
+    assert.strictEqual(worksheet.getCell('C13').value, null);
+    assert.deepEqual(['C23', 'D23', 'C25', 'D25', 'E25'].map((sel) => getNumberValue(worksheet.getCell(sel))), [4700000, 1175000, 5000000, 1250000, 3750000]);
   });
 
   it('should fail when monthly data is empty', async () => {
-    const exporter = new RealisasiPerbulanExportService();
+    const exporter = new RealisasiPerbulanExportService({ templatePath });
     await assert.rejects(async () => exporter.export({ monthlyData: [] }), {
       message: /Tidak ada data Realisasi Perbulan untuk di-export/,
     });

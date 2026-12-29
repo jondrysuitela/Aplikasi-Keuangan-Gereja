@@ -373,7 +373,7 @@ export function DashboardPage() {
           icon={<ArrowUpCircle className='h-4 w-4' />}
           tone='good'
           onClick={() => { window.location.hash = '#/komp-pendapatan'; }}
-          actionLabel='Lihat pendapatan per kode'
+          actionLabel='Lihat komponen pendapatan'
         />
         <StatCard
           title='Total Pengeluaran'
@@ -382,7 +382,7 @@ export function DashboardPage() {
           icon={<ArrowDownCircle className='h-4 w-4' />}
           tone='bad'
           onClick={() => { window.location.hash = '#/komp-belanja'; }}
-          actionLabel='Lihat pengeluaran per kode'
+          actionLabel='Lihat komponen pengeluaran'
         />
         <StatCard
           title='Saldo Akhir'

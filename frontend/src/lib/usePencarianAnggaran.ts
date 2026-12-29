@@ -51,8 +51,15 @@ export function usePencarianAnggaran(groups: BatangTubuhItem[], programByKode: R
     balikKelompok: (kode: string) => (hasil ? atur(`kelompok:${kode}`, !kelompokTerbuka(kode)) : setKelompokDibuka(kelompokDibuka === kode ? null : kode)),
     rincianTerbuka,
     balikRincian: (kode: string, kodeKelompok: string) => (hasil ? atur(`rincian:${kode}`, !rincianTerbuka(kode, kodeKelompok)) : setRincianDibuka(rincianDibuka === kode ? null : kode)),
-    /** Perlihatkan rincian yang baru disimpan. */
-    bukaRincian: (kode: string) => (hasil ? atur(`rincian:${kode}`, true) : setRincianDibuka(kode)),
+    /** Perlihatkan rincian yang baru disimpan, dan kelompok yang sedang diisi. */
+    bukaRincian: (kode: string, kodeKelompok: string) => {
+      if (hasil) {
+        setPilihan({ ketikan, buka: { ...buka, [`rincian:${kode}`]: true, [`kelompok:${kodeKelompok}`]: true } });
+        return;
+      }
+      setRincianDibuka(kode);
+      setKelompokDibuka(kodeKelompok);
+    },
     /** Kode yang ditampilkan di dalam kelompok; saat mencari hanya yang cocok. */
     barisTampil: (group: BatangTubuhItem) => {
       const rows = group.detailRows || [];

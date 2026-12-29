@@ -21,6 +21,33 @@ const MONTHS = [
 ];
 const CURRENCY_FORMAT = '_-"Rp"* #,##0_-;-"Rp"* #,##0_-;_-"Rp"* "-"_-;_-@_-';
 
+/** Folio 216 x 330 mm: kode kertas standar Excel yang paling dekat dengan F4 (F4 sendiri tidak punya kode). */
+const KERTAS_F4 = 14;
+/** Skala dihitung dari A4 (dalam poin): printer yang tidak kenal F4 kembali ke A4, dan satu lembar harus tetap satu halaman. */
+const KERTAS = { pendek: 595, panjang: 842 };
+/** Lebar satu satuan kolom dalam poin: 5,25 di layar, tetapi printer mencetaknya sampai 7% lebih lebar. */
+const POIN_PER_KOLOM = 5.8;
+
+/** Cetak satu lembar per halaman: batas halaman di akhir tiap lembar, dan skala supaya satu lembar pasti muat. */
+function aturCetakPerLembar(sheet, jumlahLembar, kolomAkhir) {
+  let tinggi = 0;
+  for (let baris = 1; baris <= BLOCK_SIZE; baris += 1) tinggi += sheet.getRow(baris).height || sheet.properties.defaultRowHeight || 15;
+  let lebar = 0;
+  for (let kolom = 1; kolom <= sheet.getColumn(kolomAkhir).number; kolom += 1) lebar += (sheet.getColumn(kolom).width || 9) * POIN_PER_KOLOM;
+  const { left, right, top, bottom } = sheet.pageSetup.margins;
+  const muat = Math.min((KERTAS.pendek - (top + bottom) * 72) / tinggi, (KERTAS.panjang - (left + right) * 72) / lebar);
+
+  sheet.pageSetup.paperSize = KERTAS_F4;
+  sheet.pageSetup.orientation = 'landscape';
+  // Batas halaman diabaikan Excel kalau memakai "fit to page", jadi harus lewat skala.
+  sheet.pageSetup.fitToPage = false;
+  sheet.pageSetup.scale = Math.max(10, Math.min(100, Math.floor(muat * 100) - 2));
+  sheet.pageSetup.horizontalCentered = true;
+  sheet.pageSetup.printArea = `A1:${kolomAkhir}${jumlahLembar * BLOCK_SIZE}`;
+  sheet.rowBreaks = [];
+  for (let lembar = 1; lembar < jumlahLembar; lembar += 1) sheet.getRow(lembar * BLOCK_SIZE).addPageBreak();
+}
+
 function clone(value) {
   return value ? JSON.parse(JSON.stringify(value)) : value;
 }
@@ -95,9 +122,7 @@ class DoorscrieftExportService {
     // Only inherit layout-relevant props from template; explicitly exclude
     // fitToWidth/fitToHeight (always single-page fit) and printArea (set per-block later).
     const templatePage = pick(templateSheet.pageSetup, [
-      'paperSize',
       'orientation',
-      'scale',
       'horizontalDpi',
       'verticalDpi',
       'pageOrder',
@@ -111,7 +136,6 @@ class DoorscrieftExportService {
     worksheet.pageSetup = {
       ...templatePage,
       orientation: 'landscape',
-      scale: 70,
       fitToPage: false,
       fitToWidth: undefined,
       fitToHeight: undefined,
@@ -159,8 +183,7 @@ class DoorscrieftExportService {
       this._writeSummary(worksheet, startRow, index);
     });
 
-    const lastRow = lembars.length * BLOCK_SIZE;
-    worksheet.pageSetup.printArea = `A1:F${lastRow}`;
+    aturCetakPerLembar(worksheet, lembars.length, 'F');
   }
 
   _copyBlockStyle(worksheet, templateSheet, startRow) {
@@ -259,6 +282,6 @@ class DoorscrieftExportService {
   }
 }
 
-module.exports = { DoorscrieftExportService, TEMPLATE_SHEET_NAME };
+module.exports = { aturCetakPerLembar, DoorscrieftExportService, TEMPLATE_SHEET_NAME };
 
 

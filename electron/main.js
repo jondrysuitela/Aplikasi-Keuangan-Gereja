@@ -1363,8 +1363,9 @@ function readKodeAnggaranImportFile(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   let workbook;
   if (ext === '.csv' || ext === '.txt') {
-    const raw = fs.readFileSync(filePath, 'utf8');
-    workbook = XLSX.read(raw, { type: 'string' });
+    // Tanda BOM di awal file dibuang; kalau tidak, judul kolom pertama tidak dikenali.
+    const raw = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+    workbook = XLSX.read(raw, { type: 'string', raw: true });
   } else {
     workbook = XLSX.readFile(filePath);
   }
@@ -1812,7 +1813,7 @@ ipcMain.handle('batangTubuh:export', async (_event, config) => {
     }
 
     fs.writeFileSync(result.filePath, buffer);
-    return { success: true, path: result.filePath };
+    return { success: true, path: result.filePath, kodeTidakMasuk: exporter.kodeTidakMasuk || [] };
   } catch (e) {
     console.error('batangTubuh:export error:', e);
     return { success: false, error: e.message };
@@ -1820,6 +1821,22 @@ ipcMain.handle('batangTubuh:export', async (_event, config) => {
 });
 
 // --- Export Dianggarkan / RAPB to Excel ---
+ipcMain.handle('dianggarkan:previewImport', async () => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Pilih File Rancangan Anggaran',
+      properties: ['openFile'],
+      filters: [{ name: 'Excel Workbook', extensions: ['xlsx', 'xlsm'] }],
+    });
+    if (result.canceled || result.filePaths.length === 0) return { success: false, canceled: true };
+    const { bacaRancangan } = require('./services/rancangan-import');
+    return { success: true, path: result.filePaths[0], fileName: path.basename(result.filePaths[0]), ...await bacaRancangan(result.filePaths[0]) };
+  } catch (e) {
+    writeLog('dianggarkan:previewImport failed: ' + (e.stack || e.message || String(e)));
+    return { success: false, error: e.message || String(e) };
+  }
+});
+
 ipcMain.handle('dianggarkan:export', async (_event, config) => {
   try {
     const { DianggarkanExportService } = require('./services/dianggarkan-export');
@@ -1846,7 +1863,7 @@ ipcMain.handle('dianggarkan:export', async (_event, config) => {
     }
 
     fs.writeFileSync(result.filePath, buffer);
-    return { success: true, path: result.filePath };
+    return { success: true, path: result.filePath, kodeTidakMasuk: exporter.kodeTidakMasuk || [] };
   } catch (e) {
     console.error('dianggarkan:export error:', e);
     return { success: false, error: e.message };
@@ -2084,29 +2101,23 @@ ipcMain.handle('workbook:exportFull', async (_event, config = {}) => {
     const { FullWorkbookExportService } = require('./services/full-workbook-export');
     const exporter = new FullWorkbookExportService({
       templatePaths: [templateWorkbookPath],
+      mappingPath: mappingWorkbookPath,
+      subSeksiDbPath: subSeksiExportDbPath,
+      logoPath: logoImagePath,
     });
 
-    const payload = {
-      ...config,
-      kodeAnggarans: config.kodeAnggarans || loadJsonFile(kodeAnggaranPath).map((item) => ({
-        kodeAnggaran: item.kodeAnggaran || item.kode,
-        mataAnggaran: item.mataAnggaran || item.nama,
-      })),
-      subSeksis: config.subSeksis || loadJsonFile(subSeksiPath),
-      batangTubuhs: config.batangTubuhs || loadJsonFile(subSeksiPath),
-    };
-
-    const buffer = await exporter.export(payload);
-    const defaultName = `APLIKASI KEUANGAN ${String(config.namaJemaat || 'GEREJA').replace(/\s+/g, '_')}_${config.tahun || new Date().getFullYear()}.xlsx`;
+    const buffer = await exporter.export(config);
+    const judul = config.sheet || `APLIKASI KEUANGAN ${String(config.namaJemaat || 'GEREJA')}`;
+    const defaultName = `${judul.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_')}_${config.tahun || new Date().getFullYear()}.xlsx`;
     const result = await dialog.showSaveDialog(mainWindow, {
-      title: 'Export Data Keuangan ke Excel',
+      title: config.sheet ? `Export ${config.sheet} ke Excel` : 'Export Data Keuangan ke Excel',
       defaultPath: defaultName,
       filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }],
     });
 
     if (result.canceled || !result.filePath) return { success: false, canceled: true };
     fs.writeFileSync(result.filePath, buffer);
-    return { success: true, path: result.filePath };
+    return { success: true, path: result.filePath, kodeTidakMasuk: [...new Set(exporter.kodeTidakMasuk)] };
   } catch (e) {
     console.error('workbook:exportFull failed:', e);
     return { success: false, error: e.message };
@@ -2118,7 +2129,7 @@ ipcMain.handle('excel:exportRealisasiPerbulan', async (_event, config = {}) => {
   try {
     const { RealisasiPerbulanExportService } = require('./services/realisasi-perbulan-export');
     const tahun = Number(config.tahun) || new Date().getFullYear();
-    const exporter = new RealisasiPerbulanExportService();
+    const exporter = new RealisasiPerbulanExportService({ templatePath: templateWorkbookPath });
     const buffer = await exporter.export({ ...config, tahun });
     const safeJemaat = String(config.namaJemaat || 'Jemaat').trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_');
     const result = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow() || mainWindow, {
@@ -2162,7 +2173,7 @@ ipcMain.handle("excel:exportRekonKlasis", async (_event, config = {}) => {
     });
     if (result.canceled || !result.filePath) return { success: false, canceled: true };
     const { RekonKlasisExportService } = require("./services/rekon-klasis-export");
-    const exporter = new RekonKlasisExportService();
+    const exporter = new RekonKlasisExportService({ templatePath: templateWorkbookPath });
     const wb = await exporter.export(config);
     await wb.xlsx.writeFile(result.filePath);
     return { success: true, path: result.filePath };
@@ -2302,6 +2313,23 @@ ipcMain.handle('excel:previewDoorscrieftImport', async (_event, options = {}) =>
   } catch (e) {
     console.error('excel:previewDoorscrieftImport failed:', e);
     return { success: false, error: e.message };
+  }
+});
+
+// --- Import workbook setahun: transaksi dan anggaran sekaligus. Belum menyimpan apa pun. ---
+ipcMain.handle('workbook:previewTahunan', async (_event, options = {}) => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Pilih Workbook Keuangan Setahun',
+      properties: ['openFile'],
+      filters: [{ name: 'Excel Workbook', extensions: ['xlsx', 'xlsm'] }],
+    });
+    if (result.canceled || result.filePaths.length === 0) return { success: false, canceled: true };
+    const { bacaWorkbookTahunan } = require('./services/workbook-tahunan-import');
+    return { success: true, path: result.filePaths[0], ...await bacaWorkbookTahunan(result.filePaths[0], options) };
+  } catch (e) {
+    writeLog('workbook:previewTahunan failed: ' + (e.stack || e.message || String(e)));
+    return { success: false, error: e.message || String(e) };
   }
 });
 

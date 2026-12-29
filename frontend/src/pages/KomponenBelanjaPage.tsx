@@ -8,6 +8,8 @@ import { formatCurrency, formatShortDate } from '@/lib/utils';
 import { BookOpen, ChevronRight, FileText, Search } from 'lucide-react';
 import type { DoorscrieftRowInput, KodeAnggaranItem } from '@/types';
 import { ReportPrintButton, ReportPrintDocument } from '@/components/print/ReportPrint';
+import { RingkasanKomponen } from '@/components/RingkasanKomponen';
+import { TombolExportSheet } from '@/components/TombolExportSheet';
 
 function isBelanjaRow(r: DoorscrieftRowInput) {
   const p = Number(r.penerimaan || 0);
@@ -95,8 +97,9 @@ export function KomponenBelanjaPage() {
 
   return (
     <div className='space-y-6'>
-      <PageHeader title="Pengeluaran per Kode" detail={<>Mata anggaran pengeluaran yang terpakai di Buku Kas Tahun {tahunAktif}</>}>
+      <PageHeader title="Komponen Pengeluaran" detail={<>Mata anggaran pengeluaran yang terpakai di Buku Kas Tahun {tahunAktif}</>}>
         <ReportPrintButton title={`Komponen_Pengeluaran_${tahunAktif}`} />
+        <TombolExportSheet sheet='KOMPONEN PENGELUARAN' />
       </PageHeader>
 
       <ReportPrintDocument
@@ -207,7 +210,7 @@ export function KomponenBelanjaPage() {
         </Card>
 
         <Card className='flex max-h-[calc(100vh-13rem)] min-h-[560px] flex-col overflow-hidden'>
-          <CardHeader className='gap-3 lg:flex-row lg:items-start lg:justify-between'>
+          <CardHeader className='gap-3 2xl:flex-row 2xl:items-start 2xl:justify-between'>
             <div>
               <CardTitle className='text-base'>Detail Mata Anggaran</CardTitle>
               <p className='mt-1 text-sm text-slate-500 dark:text-slate-400'>
@@ -217,10 +220,7 @@ export function KomponenBelanjaPage() {
               </p>
             </div>
             {kodeAnggaranAktif && (
-              <div className='text-right'>
-                <p className='text-sm text-slate-500 dark:text-slate-400'>Total Pengeluaran</p>
-                <p className='text-xl font-bold text-rose-700 dark:text-rose-300'>{formatCurrency(totals.pengeluaran)}</p>
-              </div>
+              <RingkasanKomponen kode={kodeAnggaranAktif} label='Total Pengeluaran' total={totals.pengeluaran} warnaTotal='text-rose-700 dark:text-rose-300' />
             )}
           </CardHeader>
           <CardContent className='flex min-h-0 flex-1 flex-col'>

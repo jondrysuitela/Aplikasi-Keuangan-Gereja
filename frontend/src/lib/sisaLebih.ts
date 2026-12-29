@@ -11,7 +11,7 @@ const AWALAN_ID = 'sisa-lebih-';
 /** Setelah sekian tahun tanpa transaksi, sisa tidak diteruskan lagi. */
 const BATAS_TAHUN_KOSONG = 5;
 
-type DataSisaLebih = {
+export type DataSisaLebih = {
   doorscrieftTransaksis: DoorscrieftRowInput[];
   doorscrieftLembars: DoorscrieftLembar[];
   kodeAnggarans: KodeAnggaranItem[];
