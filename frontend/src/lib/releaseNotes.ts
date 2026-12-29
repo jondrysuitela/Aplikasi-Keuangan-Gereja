@@ -10,6 +10,24 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.10',
+    date: '2026-12-29',
+    label: 'Sisipkan Lembar Buku Kas',
+    stability: 'patch',
+    summary: 'Lembar baru bisa disisipkan di tengah Buku Kas, dan data yang salah lembar bisa langsung dipisahkan ke sana.',
+    highlights: [
+      'Tombol Sisipkan Lembar menambah lembar kosong setelah lembar yang sedang dibuka, dan nomor lembar di belakangnya bergeser otomatis.',
+      'Pindah Lembar punya tujuan baru: Lembar baru setelah lembar ini.',
+      'Undo (Ctrl+Z) mengembalikan data sekaligus membuang lembar yang disisipkan.',
+      'Export Buku Kas tidak lagi gagal kalau satu lembar berisi lebih dari 25 baris; kelebihannya disambung ke halaman berikutnya.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test sisip lembar, export, dan perhitungan hijau.',
+      'Build frontend hijau.',
+    ],
+  },
+  {
     version: '1.8.9',
     date: '2026-12-29',
     label: 'Import dan Export Mengikuti Excel',
