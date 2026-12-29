@@ -34,6 +34,25 @@ export function registerLembars(lembars: DoorscrieftLembar[], rows: DoorscrieftR
   return missing.length > 0 ? [...lembars, ...missing] : lembars;
 }
 
+/** Taruh lembar baru tepat setelah lembar `sesudahId`; lembar di belakangnya bergeser satu nomor. */
+export function sisipkanLembar(lembars: DoorscrieftLembar[], baru: DoorscrieftLembar, sesudahId?: string) {
+  const posisi = lembars.findIndex((item) => item.id === sesudahId && item.tahun === baru.tahun);
+  return posisi < 0 ? [...lembars, baru] : [...lembars.slice(0, posisi + 1), baru, ...lembars.slice(posisi + 1)];
+}
+
+/**
+ * Daftar lembar setelah Undo. Lembar yang dibuat sesudah snapshot tetap ada di posisinya,
+ * kecuali `dibatalkan`, yaitu lembar yang dibuat oleh aksi yang sedang di-undo.
+ */
+export function pulihkanLembar(snapshot: DoorscrieftLembar[], sekarang: DoorscrieftLembar[], dibatalkan?: string) {
+  const sama = (a: DoorscrieftLembar, b: DoorscrieftLembar) => a.id === b.id && a.tahun === b.tahun;
+  return sekarang.reduce((hasil, item, index) => {
+    if (item.id === dibatalkan || hasil.some((lama) => sama(lama, item))) return hasil;
+    const sebelumnya = sekarang.slice(0, index).reverse().find((calon) => hasil.some((ada) => sama(ada, calon)));
+    return sisipkanLembar(hasil, item, sebelumnya?.tahun === item.tahun ? sebelumnya.id : undefined);
+  }, snapshot);
+}
+
 /** Label otomatis "Lembar N" mengikuti posisi; label buatan pengguna dipertahankan. */
 export function getLembarLabel(lembars: DoorscrieftLembar[], id: string, tahun: number, index: number) {
   const label = lembars.find((item) => item.id === id && item.tahun === tahun)?.label;

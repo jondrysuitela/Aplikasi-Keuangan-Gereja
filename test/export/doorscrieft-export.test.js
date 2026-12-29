@@ -70,6 +70,18 @@ describe('DoorscrieftExportService', () => {
     assert(tinggi * sheet.pageSetup.scale / 100 < 595 - (sheet.pageSetup.margins.top + sheet.pageSetup.margins.bottom) * 72);
   });
 
+  it('menyambung lembar yang lebih dari 25 baris dan membawa saldonya', async () => {
+    const baris = (jumlah) => Array.from({ length: jumlah }, (_, index) => ({ no: String(index + 1), tanggal: new Date(2026, 0, 1), uraian: `x${index + 1}`, kodeAnggaran: 'I.2.3.01', penerimaan: 1, pengeluaran: 0 }));
+    const buffer = await new DoorscrieftExportService({ templatePath: getTemplatePath() })
+      .export({ tahun: 2026, lembars: [{ bulan: 0, rows: baris(29) }, { bulan: 1, rows: baris(25) }, { bulan: 2, rows: [] }] });
+    const sheet = (await loadWorkbookFromBuffer(buffer)).worksheets[0];
+    assert.strictEqual(sheet.pageSetup.printArea, 'A1:F136');
+    assert.deepStrictEqual([1, 35, 69, 103].map((row) => sheet.getCell(`B${row}`).value), ['JANUARI', 'JANUARI', 'FEBRUARI', 'MARET']);
+    assert.deepStrictEqual(['C26', 'C36', 'C39', 'C40', 'C94'].map((alamat) => sheet.getCell(alamat).value), ['x25', 'x26', 'x29', null, 'x25']);
+    assert.strictEqual(getCellFormula(sheet.getCell('E64')), 'E31');
+    assert.strictEqual(getCellFormula(sheet.getCell('E98')), 'E65');
+  });
+
   it('should fail gracefully when there is no doorscrieft lembar data', async () => {
     const exporter = new DoorscrieftExportService({ templatePath: getTemplatePath() });
     await assert.rejects(async () => exporter.export({ lembars: [] }), {

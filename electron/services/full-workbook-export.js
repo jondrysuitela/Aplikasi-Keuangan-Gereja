@@ -2,7 +2,7 @@ const fs = require('fs');
 const ExcelJS = require('exceljs');
 const { KODE_MAL_KE_MASTER } = require('./kode-alias');
 const { isiHasilRumus } = require('./rumus-excel');
-const { aturCetakPerLembar, DoorscrieftExportService } = require('./doorscrieft-export');
+const { aturCetakPerLembar, potongPerHalaman, DoorscrieftExportService } = require('./doorscrieft-export');
 const { SubSeksiExportService } = require('./sub-seksi-export');
 const { BatangTubuhExportService } = require('./batang-tubuh-export');
 const { isiKopRealisasi } = require('./realisasi-perbulan-export');
@@ -10,7 +10,6 @@ const { isiIdentitasRekon, isiPenetapanRekon } = require('./rekon-klasis-export'
 
 const TEMPLATE_NAME = 'template-export-keuangan.xlsx';
 const KODE_MASTER_KE_MAL = Object.fromEntries(Object.entries(KODE_MAL_KE_MASTER).map(([mal, master]) => [master, mal]));
-const BARIS_PER_LEMBAR = 25;
 /** Kolom bulan Januari-Desember di sheet PERBULAN; I dan P dipakai jumlah semester. */
 const KOLOM_BULAN = ['C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N', 'O'];
 /** Urutan sheet sama dengan workbook keuangan jemaat. */
@@ -141,11 +140,7 @@ class FullWorkbookExportService {
       if (!perLembar.has(id)) perLembar.set(id, []);
       perLembar.get(id).push(row);
     });
-    return [...perLembar.values()].filter((isi) => isi.length > 0).flatMap((isi) => {
-      const potongan = [];
-      for (let awal = 0; awal < isi.length; awal += BARIS_PER_LEMBAR) potongan.push(isi.slice(awal, awal + BARIS_PER_LEMBAR));
-      return potongan;
-    });
+    return [...perLembar.values()].filter((isi) => isi.length > 0).flatMap(potongPerHalaman);
   }
 
   async _tulisDoorscrieft(workbook, rows, tahun) {

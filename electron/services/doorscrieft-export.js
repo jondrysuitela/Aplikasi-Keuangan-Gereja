@@ -48,6 +48,13 @@ function aturCetakPerLembar(sheet, jumlahLembar, kolomAkhir) {
   for (let lembar = 1; lembar < jumlahLembar; lembar += 1) sheet.getRow(lembar * BLOCK_SIZE).addPageBreak();
 }
 
+/** Mal Excel hanya punya 25 baris per lembar. Kelebihannya disambung ke halaman berikutnya, dan saldonya ikut terbawa. */
+function potongPerHalaman(rows) {
+  const potongan = [rows.slice(0, DETAIL_ROWS)];
+  for (let awal = DETAIL_ROWS; awal < rows.length; awal += DETAIL_ROWS) potongan.push(rows.slice(awal, awal + DETAIL_ROWS));
+  return potongan;
+}
+
 function clone(value) {
   return value ? JSON.parse(JSON.stringify(value)) : value;
 }
@@ -165,16 +172,14 @@ class DoorscrieftExportService {
   }
 
   _writeBlocks(worksheet, templateSheet, config) {
-    const lembars = Array.isArray(config.lembars) ? config.lembars : [];
+    const lembars = (Array.isArray(config.lembars) ? config.lembars : [])
+      .flatMap((lembar) => potongPerHalaman(Array.isArray(lembar.rows) ? lembar.rows : []).map((rows) => ({ ...lembar, rows })));
     if (lembars.length === 0) {
       throw new Error('Tidak ada lembar Doorscrieft untuk di-export');
     }
 
     lembars.forEach((lembar, index) => {
-      const rows = Array.isArray(lembar.rows) ? lembar.rows : [];
-      if (rows.length > DETAIL_ROWS) {
-        throw new Error(`Lembar ${index + 1} berisi ${rows.length} baris. Maksimal ${DETAIL_ROWS} baris per lembar.`);
-      }
+      const { rows } = lembar;
 
       const startRow = 1 + (index * BLOCK_SIZE);
       this._copyBlockStyle(worksheet, templateSheet, startRow);
@@ -282,6 +287,6 @@ class DoorscrieftExportService {
   }
 }
 
-module.exports = { aturCetakPerLembar, DoorscrieftExportService, TEMPLATE_SHEET_NAME };
+module.exports = { aturCetakPerLembar, potongPerHalaman, DoorscrieftExportService, TEMPLATE_SHEET_NAME };
 
 

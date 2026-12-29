@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useStore } from '@/stores';
-import { getLembarLabel, getOrderedLembarIds, getRowLembarId, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
+import { getLembarLabel, getOrderedLembarIds, getRowLembarId, pulihkanLembar, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MenuLainnya } from '@/components/ui/menu-lainnya';
 import { formatCurrency } from '@/lib/utils';
-import { Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight, Trash, Download, Upload, CalendarDays, Lock, Printer, Paperclip, Eye, FolderOpen, ArrowRightLeft, MoreVertical } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight, Trash, Download, Upload, CalendarDays, Lock, Printer, Paperclip, Eye, FolderOpen, ArrowRightLeft, ListPlus, MoreVertical } from 'lucide-react';
 import type { KodeAnggaranItem, DoorscrieftRowInput, TransactionAttachment } from '@/types';
 import { toast } from 'sonner';
 import { createAutoBackup } from '@/lib/projectSnapshot';
@@ -70,6 +70,9 @@ function useDebouncedValue<T>(value: T, delayMs: number) {
   }, [value, delayMs]);
   return debounced;
 }
+
+/** Pilihan tujuan di Pindah Lembar yang sekaligus membuat lembarnya. */
+const LEMBAR_BARU = 'lembar-baru';
 
 type DoorscrieftPreviewRow = Partial<DoorscrieftRowInput> & { tanggal?: string; lembarId?: string; bulan?: number };
 
@@ -171,7 +174,8 @@ export function DoorscrieftInputPage() {
   }, [tahunAktif]);
 
   // --- Undo history: snapshot-based, max 50 steps ---
-  const undoHistoryRef = useRef<{ rows: DoorscrieftRowInput[]; lembars: DoorscrieftLembar[] }[]>([]);
+  // lembarBaru: lembar yang dibuat oleh aksi itu sendiri, jadi ikut hilang saat di-undo.
+  const undoHistoryRef = useRef<{ rows: DoorscrieftRowInput[]; lembars: DoorscrieftLembar[]; lembarBaru?: string }[]>([]);
   const [undoCount, setUndoCount] = useState(0);
 
   const pushUndoSnapshot = () => {
@@ -201,12 +205,7 @@ export function DoorscrieftInputPage() {
       updatedAt: t.updatedAt ? new Date(t.updatedAt) : undefined,
     }));
     setDoorscrieftTransaksis(restored);
-    // Lembar yang dibuat setelah snapshot tetap dipertahankan di akhir.
-    const currentLembars = useStore.getState().doorscrieftLembars;
-    setDoorscrieftLembars([
-      ...snapshot.lembars,
-      ...currentLembars.filter((item) => !snapshot.lembars.some((old) => old.id === item.id && old.tahun === item.tahun)),
-    ]);
+    setDoorscrieftLembars(pulihkanLembar(snapshot.lembars, useStore.getState().doorscrieftLembars, snapshot.lembarBaru));
     addAuditLog('Undo Doorscrieft', 'Doorscrieft', `${restored.length} baris dipulihkan`);
   }, [addAuditLog, isYearLocked, setDoorscrieftLembars, setDoorscrieftTransaksis, showLockedYearMessage]);
 
@@ -523,7 +522,8 @@ export function DoorscrieftInputPage() {
   }, [dateGroups, activeLembar, tahunAktif]);
 
   const getInputDateForLembarIndex = useCallback((lembarIndex: number) => {
-    const rows = dateGroups[lembarIndex]?.[1] || [];
+    // Lembar yang masih kosong mengikuti tanggal lembar sebelumnya.
+    const rows = dateGroups.slice(0, lembarIndex + 1).reverse().find(([, isi]) => isi.length > 0)?.[1] || [];
     if (rows.length > 0) {
       const latest = rows.reduce((max, row) => {
         const time = new Date(row.tanggal).getTime();
@@ -1165,6 +1165,8 @@ if (!lanjut) return;
       };
     });
 
+    // Mal Excel hanya memuat 25 baris per lembar; sisanya disambung ke halaman berikutnya.
+    const disambung = lembars.flatMap((lembar, index) => (lembar.rows.length > 25 ? [index + 1] : []));
     const exportData = {
       lembars,
       kodeAnggarans,
@@ -1177,7 +1179,11 @@ if (!lanjut) return;
       electronAPI.exportDoorscrieftToExcel(exportData).then((result) => {
         if (result.success) {
           addAuditLog('Export Doorscrieft', 'Excel', result.path || exportData.fileName, result.path || exportData.fileName);
-          toast.success('Buku Kas berhasil diexport.', { description: result.path || exportData.fileName });
+          toast.success('Buku Kas berhasil diexport.', {
+            description: disambung.length > 0
+              ? `Lembar ${disambung.join(', ')} berisi lebih dari 25 baris, jadi disambung ke halaman berikutnya. ${result.path || exportData.fileName}`
+              : result.path || exportData.fileName,
+          });
         } else {
           toast.error(`Gagal export: ${result.error || 'Unknown error'}`);
         }
@@ -1415,6 +1421,38 @@ if (!lanjut) return;
     setContextMenu(null);
   };
 
+  /** Buat lembar kosong setelah lembar nomor idx, dan catat supaya Undo ikut membuangnya. */
+  const buatLembarSisipan = (idx: number) => {
+    pushUndoSnapshot();
+    const id = addDoorscrieftLembar(tahunAktif, dateGroups[idx][0]);
+    undoHistoryRef.current[undoHistoryRef.current.length - 1].lembarBaru = id;
+    return id;
+  };
+
+  const handleSisipkanLembar = (idx: number) => {
+    setContextMenu(null);
+    if (!canInput) {
+      toast.error('Role Anda tidak memiliki izin input data.');
+      return;
+    }
+    if (isYearLocked) {
+      showLockedYearMessage();
+      return;
+    }
+    if (!dateGroups[idx]) return;
+    const bergeser = dateGroups.length - idx - 1;
+    const id = buatLembarSisipan(idx);
+    // Kalau form input sedang terbuka, isian berikutnya masuk ke lembar yang tampil ini.
+    inputLembarIdRef.current = id;
+    pendingNewLembarIdRef.current = null;
+    resetMoveMode();
+    bukaLembar(idx + 1);
+    addAuditLog('Sisipkan Lembar Doorscrieft', 'Doorscrieft', `Lembar ${idx + 2} disisipkan setelah Lembar ${idx + 1}`, id);
+    toast.success(`Lembar ${idx + 2} disisipkan.`, {
+      description: bergeser > 0 ? `${bergeser} lembar di belakangnya mundur satu nomor. Batal? Tekan Undo (Ctrl+Z).` : 'Batal? Tekan Undo (Ctrl+Z).',
+    });
+  };
+
   const handleDeleteLembar = async (idx: number) => {
     if (!canDelete) {
       toast.error('Role Anda tidak memiliki izin menghapus data.');
@@ -1497,19 +1535,25 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
       showLockedYearMessage();
       return;
     }
-    const targetExists = dateGroups.some(([id]) => id === moveTargetId);
+    const keLembarBaru = moveTargetId === LEMBAR_BARU;
+    const targetExists = keLembarBaru || dateGroups.some(([id]) => id === moveTargetId);
     if (selectedMoveIds.size === 0 || !targetExists || moveTargetId === activeLembarId) {
       toast.error('Pilih data dan lembar tujuan terlebih dahulu.');
       return;
     }
 
+    if (!keLembarBaru) pushUndoSnapshot();
+    const targetId = keLembarBaru ? buatLembarSisipan(activeLembar) : moveTargetId;
+    const groups: typeof dateGroups = keLembarBaru
+      ? [...dateGroups.slice(0, activeLembar + 1), [targetId, []], ...dateGroups.slice(activeLembar + 1)]
+      : dateGroups;
     const movedRows = dateGroups[activeLembar][1]
       .filter((r) => selectedMoveIds.has(r.id))
-      .map((r) => ({ ...r, lembarId: moveTargetId, updatedAt: new Date() }));
-    const nextGroups = dateGroups
+      .map((r) => ({ ...r, lembarId: targetId, updatedAt: new Date() }));
+    const nextGroups = groups
       .map(([id, rows]) => {
         if (id === activeLembarId) return [id, rows.filter((r) => !selectedMoveIds.has(r.id))] as const;
-        if (id === moveTargetId) return [id, [...rows, ...movedRows]] as const;
+        if (id === targetId) return [id, [...rows, ...movedRows]] as const;
         return [id, rows] as const;
       });
 
@@ -1520,7 +1564,6 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
     let cursor = 0;
     const nextTransaksis = doorscrieftTransaksis.map((r) => (activeYearIds.has(r.id) ? orderedRows[cursor++] : r));
 
-    pushUndoSnapshot();
     // Daftarkan dulu semua lembar supaya lembar asal yang jadi kosong tidak
     // hilang dan nomor lembar lain tidak bergeser.
     registerDoorscrieftLembars(tahunAktif);
@@ -1531,17 +1574,17 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
       return;
     }
 
-    const targetIndex = nextGroups.findIndex(([id]) => id === moveTargetId);
+    const targetIndex = nextGroups.findIndex(([id]) => id === targetId);
     // Kalau lembar asal jadi kosong, buka lembar tujuan.
     const sourceIsEmpty = nextGroups[activeLembar][1].length === 0;
     setActiveLembar(sourceIsEmpty ? targetIndex : activeLembar);
     addAuditLog(
       'Pindah Lembar Doorscrieft',
       'Doorscrieft',
-      `${movedRows.length} baris (No ${movedRows.map((r) => r.no).join(', ')}) dari Lembar ${activeLembar + 1} ke Lembar ${targetIndex + 1}`,
-      moveTargetId,
+      `${movedRows.length} baris (No ${movedRows.map((r) => r.no).join(', ')}) dari Lembar ${activeLembar + 1} ke Lembar ${targetIndex + 1}${keLembarBaru ? ' (lembar baru)' : ''}`,
+      targetId,
     );
-    toast.success(`${movedRows.length} data dipindahkan ke Lembar ${targetIndex + 1}.`, {
+    toast.success(`${movedRows.length} data dipindahkan ke Lembar ${targetIndex + 1}${keLembarBaru ? ' yang baru disisipkan' : ''}.`, {
       description: 'Salah pindah? Tekan Undo (Ctrl+Z).',
     });
     resetMoveMode();
@@ -1776,13 +1819,23 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
               </label>
               <div className='ml-auto flex items-center gap-1'>
                 <Button
+                  variant='ghost'
+                  size='sm'
+                  className='h-8'
+                  disabled={isYearLocked || !canInput}
+                  onClick={() => handleSisipkanLembar(activeLembar)}
+                  title={`Sisipkan lembar kosong setelah Lembar ${activeLembar + 1}`}
+                >
+                  <ListPlus className='mr-1 h-3.5 w-3.5' /> Sisipkan Lembar
+                </Button>
+                <Button
                   variant={isMoveMode ? 'default' : 'ghost'}
                   size='sm'
                   className='h-8'
                   aria-pressed={isMoveMode}
-                  disabled={isYearLocked || !canInput || dateGroups.length < 2}
+                  disabled={isYearLocked || !canInput}
                   onClick={() => (isMoveMode ? resetMoveMode() : setIsMoveMode(true))}
-                  title={dateGroups.length < 2 ? 'Butuh minimal dua lembar' : 'Pindahkan data yang salah lembar'}
+                  title='Pindahkan data yang salah lembar'
                 >
                   <ArrowRightLeft className='mr-1 h-3.5 w-3.5' /> {isMoveMode ? 'Selesai Pindah' : 'Pindah Lembar'}
                 </Button>
@@ -1807,6 +1860,7 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
                     className='h-8 rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white'
                   >
                     <option value=''>Pilih lembar tujuan</option>
+                    <option value={LEMBAR_BARU}>Lembar baru setelah Lembar {activeLembar + 1}</option>
                     {dateGroups.map(([lembarId, rows], idx) => (
                       idx === activeLembar ? null : (
                         <option key={lembarId} value={lembarId}>
@@ -1839,6 +1893,13 @@ await createAutoBackup('sebelum-hapus-semua-doorscrieft');
             onClick={() => handleEditLembar(contextMenu.idx)}
           >
             <Plus className='h-3.5 w-3.5' /> Tambah Data di Lembar {contextMenu.idx + 1}
+          </button>
+          <button
+            className='w-full text-left px-4 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 dark:text-slate-200 flex items-center gap-2 disabled:opacity-50'
+            onClick={() => handleSisipkanLembar(contextMenu.idx)}
+            disabled={isYearLocked || !canInput}
+          >
+            <ListPlus className='h-3.5 w-3.5' /> Sisipkan Lembar Setelah {contextMenu.idx + 1}
           </button>
           <button
             className='w-full text-left px-4 py-2 text-sm hover:bg-red-50 dark:hover:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center gap-2'

@@ -3,7 +3,7 @@ import { bacaRekonKlasis, bacaRekonLama, rekonKosong, type RekonKlasisData } fro
 import type { User, UserAccount, KategoriPendapatan, KategoriBelanja, SubSeksi, Pemasukan, Pengeluaran, RealisasiAnggaran, KodeAnggaranItem, DoorscrieftRowInput, BatangTubuhDetailRow, BatangTubuhItem, BatangTubuhProgram, AuditLog } from '@/types';
 import { generateId } from '@/lib/utils';
 import { sinkronSisaLebih } from '@/lib/sisaLebih';
-import { getRowLembarId, registerLembars, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
+import { getRowLembarId, registerLembars, sisipkanLembar, type DoorscrieftLembar } from '@/lib/doorscrieftLembar';
 
 type OrganizationLevel = 'klasis' | 'jemaat';
 
@@ -134,7 +134,8 @@ interface AppState {
   doorscrieftLembars: DoorscrieftLembar[];
   setDoorscrieftLembars: (lembars: DoorscrieftLembar[]) => void;
   registerDoorscrieftLembars: (tahun: number) => void;
-  addDoorscrieftLembar: (tahun: number, label?: string) => string;
+  /** Lembar baru di akhir, atau tepat setelah lembar `sesudahId`. */
+  addDoorscrieftLembar: (tahun: number, sesudahId?: string) => string;
   renameDoorscrieftLembar: (id: string, label: string) => void;
   removeDoorscrieftLembar: (id: string, tahun: number) => void;
   user: User | null;
@@ -816,13 +817,13 @@ export const useStore = create<AppState>()(
       registerDoorscrieftLembars: (tahun) => set((state) => ({
         doorscrieftLembars: registerLembars(state.doorscrieftLembars, state.doorscrieftTransaksis, tahun),
       })),
-      addDoorscrieftLembar: (tahun, label) => {
+      addDoorscrieftLembar: (tahun, sesudahId) => {
         const id = generateId();
         set((state) => {
-          // Lembar lama yang belum terdaftar didaftarkan dulu agar lembar baru selalu di akhir.
+          // Lembar lama yang belum terdaftar didaftarkan dulu agar posisi lembar baru tepat.
           const lembars = registerLembars(state.doorscrieftLembars, state.doorscrieftTransaksis, tahun);
           const nomor = lembars.filter((item) => item.tahun === tahun).length + 1;
-          return { doorscrieftLembars: [...lembars, { id, tahun, label: label || `Lembar ${nomor}` }] };
+          return { doorscrieftLembars: sisipkanLembar(lembars, { id, tahun, label: `Lembar ${nomor}` }, sesudahId) };
         });
         return id;
       },
