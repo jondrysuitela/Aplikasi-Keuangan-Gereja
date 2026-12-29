@@ -10,6 +10,26 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.8.8',
+    date: '2026-12-29',
+    label: 'Sisa Tahun Lalu Otomatis',
+    stability: 'patch',
+    summary: 'Sisa Buku Kas tahun lalu masuk otomatis ke tahun baru, dan pencarian anggaran sampai ke isi program.',
+    highlights: [
+      'Sisa Lebih tahun lalu otomatis jadi baris pertama Buku Kas tahun baru, tanpa nomor, dan ikut dihitung.',
+      'Dianggarkan pos Sisa Lebih terisi sendiri dari sisa itu, dan mengikuti kalau tahun lalu berubah.',
+      'Tutup & Buka tidak lagi menyalin anggaran lama pos Sisa Lebih.',
+      'Nomor transaksi mulai lagi dari 1 setiap tahun.',
+      'Daftar tahun tidak berhenti di 2036, selalu berlanjut 10 tahun dari tahun yang dipilih.',
+      'Pencarian di Susun Anggaran dan Batang Tubuh juga mencari nama program, keterangan rincian, dan jumlah.',
+    ],
+    checks: [
+      'Lint dan typecheck frontend hijau.',
+      'Test export, perhitungan, pencarian, dan sisa tahun lalu hijau.',
+      'Build frontend hijau.',
+    ],
+  },
+  {
     version: '1.8.7',
     date: '2026-12-28',
     label: 'Susun Anggaran Lebih Aman dan Jelas',
